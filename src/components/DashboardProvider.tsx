@@ -1,0 +1,149 @@
+"use client"
+
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
+import { format, subDays } from "date-fns"
+import { BedrockUsage, PlatformBilling } from "@/lib/types"
+
+// Lives in the root layout, so it survives client-side page changes. Whatever was
+// last fetched stays here until the user asks for a refresh (or changes the date).
+
+const API_BASE = "/api/billing"
+const fmt = (d: Date) => format(d, "yyyy-MM-dd")
+const defaultDate = () => subDays(new Date(), 2)
+
+interface InfraState {
+  date: Date
+  data: PlatformBilling[]
+  loadedDate: string | null // date the cached data belongs to
+  lastUpdated: string
+  isLoading: boolean
+  error: string | null
+}
+
+interface BedrockState {
+  from: Date
+  to: Date
+  usage: BedrockUsage | null
+  isLoading: boolean
+  error: string | null
+}
+
+interface DashboardContextValue {
+  infra: InfraState
+  bedrock: BedrockState
+  setInfraDate: (date: Date) => void
+  loadInfra: (force?: boolean) => void
+  setBedrockRange: (range: { from?: Date; to?: Date }) => void
+  loadBedrock: () => void
+}
+
+const DashboardContext = createContext<DashboardContextValue | null>(null)
+
+async function fetchBillingData(date: string): Promise<PlatformBilling[]> {
+  const results = await Promise.allSettled(
+    ["aws", "azure", "gcp"].map((p) => fetch(`${API_BASE}/${p}?date=${date}`))
+  )
+  const all: PlatformBilling[] = []
+  for (const r of results) {
+    if (r.status === "fulfilled" && r.value.ok) {
+      all.push(...(await r.value.json()).data)
+    }
+  }
+  return all
+}
+
+async function fetchBedrockUsage(from: string, to: string): Promise<BedrockUsage> {
+  const res = await fetch(`${API_BASE}/bedrock-usage?from=${from}&to=${to}`)
+  const body = await res.json()
+  if (!res.ok) throw new Error(body.error || "Failed to fetch Bedrock usage")
+  return body.data
+}
+
+export function DashboardProvider({ children }: { children: React.ReactNode }) {
+  const [infra, setInfra] = useState<InfraState>(() => ({
+    date: defaultDate(),
+    data: [],
+    loadedDate: null,
+    lastUpdated: "",
+    isLoading: false,
+    error: null,
+  }))
+  const [bedrock, setBedrock] = useState<BedrockState>(() => ({
+    from: defaultDate(),
+    to: defaultDate(),
+    usage: null,
+    isLoading: false,
+    error: null,
+  }))
+
+  // Mirrors of the latest state, so loaders always see current values and stale responses can be dropped.
+  const infraRef = useRef(infra)
+  const bedrockRef = useRef(bedrock)
+  useEffect(() => {
+    infraRef.current = infra
+    bedrockRef.current = bedrock
+  })
+  const infraReq = useRef(0)
+
+  const loadInfra = useCallback((force = false) => {
+    const { date, loadedDate, isLoading } = infraRef.current
+    const dateStr = fmt(date)
+    if (!force && (loadedDate === dateStr || isLoading)) return // cached or already in flight
+    const req = ++infraReq.current
+    setInfra((s) => ({ ...s, isLoading: true, error: null }))
+    fetchBillingData(dateStr)
+      .then((data) => {
+        if (req !== infraReq.current) return
+        setInfra((s) => ({
+          ...s, data, loadedDate: dateStr, lastUpdated: new Date().toISOString(), isLoading: false,
+        }))
+      })
+      .catch((err) => {
+        if (req !== infraReq.current) return
+        console.error(err)
+        setInfra((s) => ({ ...s, isLoading: false, error: "Failed to fetch billing data" }))
+      })
+  }, [])
+
+  const setInfraDate = useCallback((date: Date) => {
+    infraRef.current = { ...infraRef.current, date, isLoading: false }
+    setInfra((s) => ({ ...s, date, isLoading: false }))
+    loadInfra(true)
+  }, [loadInfra])
+
+  const setBedrockRange = useCallback((range: { from?: Date; to?: Date }) => {
+    setBedrock((s) => ({ ...s, ...range }))
+  }, [])
+
+  const loadBedrock = useCallback(() => {
+    const { from, to } = bedrockRef.current
+    if (from > to) {
+      setBedrock((s) => ({ ...s, error: "'From' date must be on or before 'To' date" }))
+      return
+    }
+    setBedrock((s) => ({ ...s, isLoading: true, error: null }))
+    fetchBedrockUsage(fmt(from), fmt(to))
+      .then((usage) => setBedrock((s) => ({ ...s, usage, isLoading: false })))
+      .catch((err) =>
+        setBedrock((s) => ({
+          ...s,
+          isLoading: false,
+          error: err instanceof Error ? err.message : "Failed to fetch Bedrock usage",
+        }))
+      )
+  }, [])
+
+  return (
+    <DashboardContext.Provider
+      value={{ infra, bedrock, setInfraDate, loadInfra, setBedrockRange, loadBedrock }}
+    >
+      {children}
+    </DashboardContext.Provider>
+  )
+}
+
+export function useDashboard() {
+  const ctx = useContext(DashboardContext)
+  if (!ctx) throw new Error("useDashboard must be used within DashboardProvider")
+  return ctx
+}

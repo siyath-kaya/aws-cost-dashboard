@@ -1,0 +1,51 @@
+export interface PlatformBilling {
+  platform: 'AWS Infra' | 'AWS Bedrock' | 'Azure' | 'GCP';
+  previousDayCost: number;
+  billingDayCost: number;
+  avgDailyCost7Days: number;
+  currentMonthCost: number;
+  currency: string;
+}
+
+export interface BillingResponse {
+  data: PlatformBilling[];
+  lastUpdated: string;
+  selectedDate: string;
+}
+
+export interface DateRange {
+  startDate: string;
+  endDate: string;
+}
+
+export interface BedrockMetrics {
+  calls: number;
+  input_tokens: number;
+  output_tokens: number;
+  cache_write_tokens: number;
+  cache_read_tokens: number;
+  cost: number;
+}
+
+export interface BedrockUserUsage extends BedrockMetrics {
+  user: string;
+  access: string;
+}
+
+export interface BedrockDayUsage {
+  date: string;
+  totals: BedrockMetrics;
+}
+
+export interface BedrockUsage {
+  start_date: string;
+  end_date: string;
+  num_days: number;
+  cost_mode: string;
+  ce_actual_total: number | null;
+  summary: {
+    totals: BedrockMetrics;
+    by_user: BedrockUserUsage[];
+  };
+  days: BedrockDayUsage[];
+}
