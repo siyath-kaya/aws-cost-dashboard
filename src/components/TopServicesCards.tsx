@@ -47,7 +47,7 @@ export function TopServicesCards({ services, isLoading }: TopServicesCardsProps)
               {s.service}
             </p>
             <p className="text-xl font-semibold tabular-nums">{usd.format(s.cost)}</p>
-            <CostSparkline data={s.history} color={color} />
+            <CostSparkline data={s.history} color={color} delay={i * 60} />
           </CardContent>
         </Card>
         )

@@ -1,6 +1,7 @@
 "use client"
 
 import { GaugeLimits, gaugeMax } from "@/lib/gaugeSettings"
+import { useInView } from "@/lib/useInView"
 
 interface LinearGaugeProps {
   label: string
@@ -20,12 +21,15 @@ const ZONES = {
 // Horizontal gauge from $0 to (higher limit x 130%). The bar is split into three zones;
 // the part up to the day's cost is solid and the rest is dimmed.
 export function LinearGauge({ label, value, limits }: LinearGaugeProps) {
+  // Starts empty and fills (via CSS transition) once the gauge scrolls into view.
+  const [ref, ready] = useInView<HTMLDivElement>()
+
   const { low, high } = limits
   const max = gaugeMax(limits)
   const pct = (n: number) => Math.min(100, Math.max(0, (n / max) * 100))
   const lowPct = pct(low)
   const highPct = pct(high)
-  const valuePct = pct(value)
+  const valuePct = ready ? pct(value) : 0
 
   const zone = value < low ? ZONES.ok : value <= high ? ZONES.warn : ZONES.over
 
@@ -36,7 +40,7 @@ export function LinearGauge({ label, value, limits }: LinearGaugeProps) {
   ]
 
   return (
-    <div className="space-y-2">
+    <div ref={ref} className="space-y-2">
       <div className="flex items-baseline justify-between gap-4">
         <span className="text-xl font-medium">{label}</span>
         <span className="text-sm">
@@ -59,7 +63,10 @@ export function LinearGauge({ label, value, limits }: LinearGaugeProps) {
             <div key={s.cls} className={`absolute inset-y-0 opacity-25 ${s.cls}`} style={{ left: `${s.left}%`, width: `${s.width}%` }} />
           ))}
           {/* solid zones, clipped to the value */}
-          <div className="absolute inset-0" style={{ clipPath: `inset(0 ${100 - valuePct}% 0 0)` }}>
+          <div
+            className="absolute inset-0 transition-[clip-path] duration-1000 ease-out motion-reduce:transition-none"
+            style={{ clipPath: `inset(0 ${100 - valuePct}% 0 0)` }}
+          >
             {segments.map((s) => (
               <div key={s.cls} className={`absolute inset-y-0 ${s.cls}`} style={{ left: `${s.left}%`, width: `${s.width}%` }} />
             ))}
@@ -67,7 +74,7 @@ export function LinearGauge({ label, value, limits }: LinearGaugeProps) {
         </div>
         {/* marker: 2px line with a 2px surface ring, taller than the bar */}
         <div
-          className="pointer-events-none absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 rounded bg-foreground ring-2 ring-card"
+          className="pointer-events-none absolute -top-1 -bottom-1 w-0.5 -translate-x-1/2 rounded bg-foreground ring-2 ring-card transition-[left] duration-1000 ease-out motion-reduce:transition-none"
           style={{ left: `${valuePct}%` }}
         />
       </div>

@@ -3,10 +3,12 @@
 import { useState } from "react"
 import { format, parseISO } from "date-fns"
 import { DailyCost } from "@/lib/types"
+import { useInView } from "@/lib/useInView"
 
 interface CostSparklineProps {
   data: DailyCost[]
   color: string // hex color for the line, area and marker
+  delay?: number // ms, to stagger the draw-in across cards
 }
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
@@ -16,8 +18,10 @@ const PAD = 4
 
 // Line chart of daily cost. The y-axis fits the series' own min/max so the *change* is visible;
 // the tooltip gives exact values. Hover (or touch) moves a crosshair and shows date + cost.
-export function CostSparkline({ data, color }: CostSparklineProps) {
+export function CostSparkline({ data, color, delay = 0 }: CostSparklineProps) {
   const [hover, setHover] = useState<number | null>(null)
+  // Reveal the line left to right once the graph scrolls into view.
+  const [ref, ready] = useInView<HTMLDivElement>()
   if (!data || data.length < 2) return null
 
   const costs = data.map((d) => d.cost)
@@ -45,12 +49,17 @@ export function CostSparkline({ data, color }: CostSparklineProps) {
   const last = data[data.length - 1]
 
   return (
-    <div>
+    <div ref={ref}>
       <div className="relative h-14" onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
         <svg
           viewBox={`0 0 ${W} ${H}`}
           preserveAspectRatio="none"
-          className="h-full w-full overflow-visible"
+          className="h-full w-full overflow-visible transition-[clip-path] duration-1000 ease-out motion-reduce:transition-none"
+          style={{
+            // negative insets keep the 2px stroke from being clipped at the edges
+            clipPath: ready ? "inset(-4px -4px -4px -4px)" : "inset(-4px 100% -4px -4px)",
+            transitionDelay: `${delay}ms`,
+          }}
           role="img"
           aria-label={`Daily cost from ${first.date} to ${last.date}: ${usd.format(first.cost)} to ${usd.format(last.cost)}, low ${usd.format(min)}, high ${usd.format(max)}`}
         >
@@ -63,8 +72,14 @@ export function CostSparkline({ data, color }: CostSparklineProps) {
         </svg>
         {/* Marker as HTML so it stays round despite the stretched SVG; 8px with a 2px surface ring. */}
         <span
-          className="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card"
-          style={{ left: `${pct}%`, top: `${topPct}%`, backgroundColor: color }}
+          className="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card transition-opacity duration-300 motion-reduce:transition-none"
+          style={{
+            left: `${pct}%`,
+            top: `${topPct}%`,
+            backgroundColor: color,
+            opacity: ready ? 1 : 0,
+            transitionDelay: `${delay + 800}ms`,
+          }}
         />
         {hover !== null && (
           <div
