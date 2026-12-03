@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import { format, subDays } from "date-fns"
-import { BedrockUsage, PlatformBilling } from "@/lib/types"
+import { BedrockUsage, PlatformBilling, ServiceCost } from "@/lib/types"
 
 // Lives in the root layout, so it survives client-side page changes. Whatever was
 // last fetched stays here until the user asks for a refresh (or changes the date).
@@ -14,6 +14,7 @@ const defaultDate = () => subDays(new Date(), 2)
 interface InfraState {
   date: Date
   data: PlatformBilling[]
+  topServices: ServiceCost[]
   loadedDate: string | null // date the cached data belongs to
   lastUpdated: string
   isLoading: boolean
@@ -52,6 +53,12 @@ async function fetchBillingData(date: string): Promise<PlatformBilling[]> {
   return all
 }
 
+async function fetchTopServices(date: string): Promise<ServiceCost[]> {
+  const res = await fetch(`${API_BASE}/aws/services?date=${date}`)
+  if (!res.ok) throw new Error("Failed to fetch top services")
+  return (await res.json()).data
+}
+
 async function fetchBedrockUsage(from: string, to: string): Promise<BedrockUsage> {
   const res = await fetch(`${API_BASE}/bedrock-usage?from=${from}&to=${to}`)
   const body = await res.json()
@@ -63,6 +70,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const [infra, setInfra] = useState<InfraState>(() => ({
     date: defaultDate(),
     data: [],
+    topServices: [],
     loadedDate: null,
     lastUpdated: "",
     isLoading: false,
@@ -91,11 +99,18 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     if (!force && (loadedDate === dateStr || isLoading)) return // cached or already in flight
     const req = ++infraReq.current
     setInfra((s) => ({ ...s, isLoading: true, error: null }))
-    fetchBillingData(dateStr)
-      .then((data) => {
+    // The service breakdown is secondary: if it fails, the billing table still loads.
+    Promise.all([
+      fetchBillingData(dateStr),
+      fetchTopServices(dateStr).catch((err) => {
+        console.error(err)
+        return [] as ServiceCost[]
+      }),
+    ])
+      .then(([data, topServices]) => {
         if (req !== infraReq.current) return
         setInfra((s) => ({
-          ...s, data, loadedDate: dateStr, lastUpdated: new Date().toISOString(), isLoading: false,
+          ...s, data, topServices, loadedDate: dateStr, lastUpdated: new Date().toISOString(), isLoading: false,
         }))
       })
       .catch((err) => {

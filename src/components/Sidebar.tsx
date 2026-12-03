@@ -2,13 +2,14 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Cloud, Sparkles, Server } from "lucide-react"
+import { Cloud, Settings, Sparkles, Server } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ThemeToggle } from "@/components/ThemeToggle"
 
 const links = [
   { href: "/", label: "Infra Costs", icon: Server },
   { href: "/bedrock", label: "Bedrock Usage", icon: Sparkles },
+  { href: "/settings", label: "Settings", icon: Settings },
 ]
 
 export function Sidebar() {

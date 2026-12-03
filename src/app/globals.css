@@ -7,52 +7,52 @@
 :root {
   color-scheme: light;
   --background: var(--color-white);
-  --foreground: var(--color-slate-950);
+  --foreground: var(--color-zinc-950);
   --card: var(--color-white);
-  --card-foreground: var(--color-slate-950);
+  --card-foreground: var(--color-zinc-950);
   --popover: var(--color-white);
-  --popover-foreground: var(--color-slate-950);
+  --popover-foreground: var(--color-zinc-950);
   --primary: var(--color-sky-600);
   --primary-foreground: var(--color-white);
-  --secondary: var(--color-slate-100);
-  --secondary-foreground: var(--color-slate-900);
-  --muted: var(--color-slate-100);
-  --muted-foreground: var(--color-slate-500);
-  --accent: var(--color-slate-100);
-  --accent-foreground: var(--color-slate-900);
-  --destructive: var(--color-red-600);
-  --destructive-foreground: var(--color-white);
+  --secondary: var(--color-zinc-100);
+  --secondary-foreground: var(--color-zinc-900);
+  --muted: var(--color-zinc-100);
+  --muted-foreground: var(--color-zinc-500);
+  --accent: var(--color-zinc-100);
+  --accent-foreground: var(--color-zinc-900);
+  --destructive: var(--color-red-200);
+  --destructive-foreground: var(--color-red-800);
   --warning: var(--color-amber-600);
   --success: var(--color-emerald-600);
-  --border: var(--color-slate-200);
-  --input: var(--color-slate-200);
+  --border: var(--color-zinc-200);
+  --input: var(--color-zinc-200);
   --ring: var(--color-sky-600);
   --radius: 0.5rem;
 }
 
 .dark {
   color-scheme: dark;
-  --background: var(--color-slate-950);
-  --foreground: var(--color-slate-50);
-  --card: var(--color-slate-900);
-  --card-foreground: var(--color-slate-50);
-  --popover: var(--color-slate-900);
-  --popover-foreground: var(--color-slate-50);
-  --primary: var(--color-sky-600);
+  --background: var(--color-zinc-950);
+  --foreground: var(--color-zinc-50);
+  --card: var(--color-zinc-900);
+  --card-foreground: var(--color-zinc-50);
+  --popover: var(--color-zinc-900);
+  --popover-foreground: var(--color-zinc-50);
+  --primary: var(--color-sky-500);
   --primary-foreground: var(--color-white);
-  --secondary: var(--color-slate-800);
-  --secondary-foreground: var(--color-slate-50);
-  --muted: var(--color-slate-800);
-  --muted-foreground: var(--color-slate-400);
-  --accent: var(--color-slate-800);
-  --accent-foreground: var(--color-slate-50);
-  --destructive: var(--color-red-600);
-  --destructive-foreground: var(--color-white);
-  --warning: var(--color-amber-600);
-  --success: var(--color-emerald-600);
-  --border: var(--color-slate-800);
-  --input: var(--color-slate-700);
-  --ring: var(--color-sky-600);
+  --secondary: var(--color-zinc-800);
+  --secondary-foreground: var(--color-zinc-50);
+  --muted: var(--color-zinc-800);
+  --muted-foreground: var(--color-zinc-400);
+  --accent: var(--color-zinc-800);
+  --accent-foreground: var(--color-zinc-50);
+  --destructive: var(--color-red-900);
+  --destructive-foreground: var(--color-red-200);
+  --warning: var(--color-amber-500);
+  --success: var(--color-emerald-200);
+  --border: var(--color-zinc-800);
+  --input: var(--color-zinc-700);
+  --ring: var(--color-sky-500);
 }
 
 @theme inline {

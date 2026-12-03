@@ -4,7 +4,7 @@ import {
   GetCostForecastCommand,
   GetDimensionValuesCommand,
 } from "@aws-sdk/client-cost-explorer";
-import { PlatformBilling } from "./types";
+import { PlatformBilling, ServiceCost } from "./types";
 
 const client = new CostExplorerClient({
   region: process.env.AWS_REGION || "us-east-1",
@@ -82,6 +82,56 @@ async function getCostForecast(
   } catch {
     return 0;
   }
+}
+
+export const SERVICE_HISTORY_DAYS = 45;
+
+// Highest-costing AWS services (Bedrock excluded, since it has its own page) on the selected day,
+// each with its daily cost for the SERVICE_HISTORY_DAYS days ending on that day.
+export async function fetchAWSTopServices(selectedDate: string, limit = 10): Promise<ServiceCost[]> {
+  const selected = new Date(`${selectedDate}T00:00:00Z`);
+  const days = Array.from({ length: SERVICE_HISTORY_DAYS }, (_, i) =>
+    formatDate(addDays(selected, i - (SERVICE_HISTORY_DAYS - 1)))
+  );
+  const start = days[0];
+  const end = formatDate(addDays(selected, 1)); // End is exclusive
+
+  const byService = new Map<string, Map<string, number>>(); // service -> date -> cost
+  let nextPageToken: string | undefined;
+  do {
+    const response = await client.send(
+      new GetCostAndUsageCommand({
+        TimePeriod: { Start: start, End: end },
+        Granularity: "DAILY",
+        Metrics: ["UnblendedCost"],
+        GroupBy: [{ Type: "DIMENSION", Key: "SERVICE" }],
+        NextPageToken: nextPageToken,
+      })
+    );
+    for (const result of response.ResultsByTime ?? []) {
+      const day = result.TimePeriod?.Start;
+      if (!day) continue;
+      for (const group of result.Groups ?? []) {
+        const name = group.Keys?.[0];
+        const amount = parseFloat(group.Metrics?.UnblendedCost?.Amount ?? "0");
+        if (!name || name.toLowerCase().includes("bedrock")) continue;
+        const perDay = byService.get(name) ?? new Map<string, number>();
+        perDay.set(day, (perDay.get(day) ?? 0) + amount);
+        byService.set(name, perDay);
+      }
+    }
+    nextPageToken = response.NextPageToken;
+  } while (nextPageToken);
+
+  return [...byService.entries()]
+    .map(([service, perDay]) => ({
+      service,
+      cost: perDay.get(selectedDate) ?? 0,
+      currency: "USD",
+      history: days.map((date) => ({ date, cost: perDay.get(date) ?? 0 })),
+    }))
+    .sort((a, b) => b.cost - a.cost)
+    .slice(0, limit);
 }
 
 export async function fetchAWSBilling(selectedDate: string): Promise<PlatformBilling[]> {

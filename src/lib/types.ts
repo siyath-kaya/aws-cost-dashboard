@@ -49,3 +49,16 @@ export interface BedrockUsage {
   };
   days: BedrockDayUsage[];
 }
+
+
+export interface DailyCost {
+  date: string; // YYYY-MM-DD
+  cost: number;
+}
+
+export interface ServiceCost {
+  service: string;
+  cost: number; // cost on the selected day
+  currency: string;
+  history: DailyCost[]; // one entry per day, oldest first, ending on the selected day
+}

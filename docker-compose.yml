@@ -1,7 +1,0 @@
-services:
-  kaya-billing-dashboard:
-    image: kaya-billing-dashboard:v1
-    env_file:
-      - .env.local
-    ports:
-      - "3000:3000"
