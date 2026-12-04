@@ -1,8 +1,8 @@
 "use client"
 
-import { useEffect } from "react"
+import { useEffect, useState } from "react"
 import { format } from "date-fns"
-import { RefreshCw } from "lucide-react"
+import { FileText, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { DatePicker } from "@/components/DatePicker"
@@ -12,9 +12,11 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { TopServicesCards } from "@/components/TopServicesCards"
 import { BillingTable } from "@/components/BillingTable"
 import { useDashboard } from "@/components/DashboardProvider"
+import { createReportPdf } from "@/lib/report"
+import type { BedrockUsage } from "@/lib/types"
 
 export default function Dashboard() {
-  const { infra, setInfraDate, loadInfra } = useDashboard()
+  const { infra, bedrock, setInfraDate, loadInfra } = useDashboard()
   const { date: selectedDate, data, topServices, isLoading, lastUpdated, error } = infra
 
   // Fetches on first visit only; coming back to this page reuses the cached data.
@@ -24,6 +26,37 @@ export default function Dashboard() {
 
   const gauges = useGaugeSettings()
   const dayCost = (platform: string) => data.find((r) => r.platform === platform)?.billingDayCost ?? 0
+
+  const [reporting, setReporting] = useState(false)
+  const [reportError, setReportError] = useState<string | null>(null)
+
+  // Builds the PDF from what is on screen. Bedrock usage comes from the /bedrock page's cached
+  // result when there is one; otherwise it is fetched for the billing day.
+  const handleReport = async () => {
+    setReporting(true)
+    setReportError(null)
+    const dateStr = format(selectedDate, "yyyy-MM-dd")
+    let usage: BedrockUsage | null = bedrock.usage
+    let bedrockError: string | undefined
+    if (!usage) {
+      try {
+        const res = await fetch(`/api/billing/bedrock-usage?from=${dateStr}&to=${dateStr}`)
+        const body = await res.json()
+        if (!res.ok) throw new Error(body.error || "request failed")
+        usage = body.data
+      } catch (err) {
+        bedrockError = `Bedrock usage could not be loaded (${err instanceof Error ? err.message : "unknown error"}).`
+      }
+    }
+    try {
+      await createReportPdf({ date: dateStr, billing: data, topServices, gauges, bedrockUsage: usage, bedrockError })
+    } catch (err) {
+      console.error(err)
+      setReportError("Failed to create the report")
+    } finally {
+      setReporting(false)
+    }
+  }
 
   const handleRefresh = () => loadInfra(true)
 
@@ -38,7 +71,7 @@ export default function Dashboard() {
           <div>
             <h1 className="text-3xl font-bold tracking-tight">Infra Costs</h1>
             <p className="text-muted-foreground mt-1">
-              Daily cost monitoring across AWS, Azure, and GCP
+              Daily cost monitoring for AWS
             </p>
           </div>
           <div className="flex items-center gap-4">
@@ -51,12 +84,16 @@ export default function Dashboard() {
               <RefreshCw className={`mr-2 h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
               Refresh
             </Button>
+            <Button onClick={handleReport} disabled={isLoading || reporting || data.length === 0}>
+              <FileText className="mr-2 h-4 w-4" />
+              {reporting ? "Preparing…" : "Create a report"}
+            </Button>
           </div>
         </div>
 
-        {error && (
+        {(error || reportError) && (
           <div className="rounded-md bg-destructive/10 border border-destructive/20 p-4 text-destructive">
-            {error}
+            {error ?? reportError}
           </div>
         )}
 

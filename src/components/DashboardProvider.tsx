@@ -41,16 +41,9 @@ interface DashboardContextValue {
 const DashboardContext = createContext<DashboardContextValue | null>(null)
 
 async function fetchBillingData(date: string): Promise<PlatformBilling[]> {
-  const results = await Promise.allSettled(
-    ["aws", "azure", "gcp"].map((p) => fetch(`${API_BASE}/${p}?date=${date}`))
-  )
-  const all: PlatformBilling[] = []
-  for (const r of results) {
-    if (r.status === "fulfilled" && r.value.ok) {
-      all.push(...(await r.value.json()).data)
-    }
-  }
-  return all
+  const res = await fetch(`${API_BASE}/aws?date=${date}`)
+  if (!res.ok) throw new Error("Failed to fetch AWS billing data")
+  return (await res.json()).data
 }
 
 async function fetchTopServices(date: string): Promise<ServiceCost[]> {

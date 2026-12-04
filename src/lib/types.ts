@@ -1,5 +1,5 @@
 export interface PlatformBilling {
-  platform: 'AWS Infra' | 'AWS Bedrock' | 'Azure' | 'GCP';
+  platform: 'AWS Infra' | 'AWS Bedrock';
   previousDayCost: number;
   billingDayCost: number;
   avgDailyCost7Days: number;

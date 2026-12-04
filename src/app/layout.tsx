@@ -17,7 +17,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Cloud Billing Dashboard",
-  description: "Multi-cloud cost monitoring across AWS, Azure, and GCP",
+  description: "Cost monitoring for AWS",
 };
 
 // Runs before first paint: saved choice wins, otherwise follow the OS setting.

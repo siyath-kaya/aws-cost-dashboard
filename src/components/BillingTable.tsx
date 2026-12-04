@@ -24,8 +24,6 @@ const columns = [
 const PLATFORM_DOT: Record<string, string> = {
   "AWS Infra": "bg-sky-600",
   "AWS Bedrock": "bg-purple-600",
-  Azure: "bg-teal-600",
-  GCP: "bg-lime-600",
 }
 
 function formatCurrency(value: number, currency: string = "USD"): string {

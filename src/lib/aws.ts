@@ -6,7 +6,7 @@ import {
 } from "@aws-sdk/client-cost-explorer";
 import { PlatformBilling, ServiceCost } from "./types";
 
-const client = new CostExplorerClient({
+export const costExplorer = new CostExplorerClient({
   region: process.env.AWS_REGION || "us-east-1",
   credentials: {
     accessKeyId: process.env.AWS_ACCESS_KEY_ID || "",
@@ -27,8 +27,8 @@ function addDays(date: Date, days: number): Date {
 // Bedrock spend is spread over several SERVICE names in Cost Explorer, e.g.
 // "Amazon Bedrock" and "Claude Sonnet 4 (Amazon Bedrock Edition)". Matching only the exact
 // name "Amazon Bedrock" misses the model-specific ones, so discover every SERVICE containing "Bedrock".
-async function getBedrockServices(start: string, end: string): Promise<string[]> {
-  const response = await client.send(
+export async function getBedrockServices(start: string, end: string): Promise<string[]> {
+  const response = await costExplorer.send(
     new GetDimensionValuesCommand({
       TimePeriod: { Start: start, End: end },
       Dimension: "SERVICE",
@@ -55,7 +55,7 @@ async function getCostAndUsage(
     Filter: filter,
   });
 
-  const response = await client.send(command);
+  const response = await costExplorer.send(command);
   const total = response.ResultsByTime?.reduce((sum, result) => {
     const amount = result.Total?.UnblendedCost?.Amount;
     return sum + (amount ? parseFloat(amount) : 0);
@@ -77,7 +77,7 @@ async function getCostForecast(
   });
 
   try {
-    const response = await client.send(command);
+    const response = await costExplorer.send(command);
     return response.Total?.Amount ? parseFloat(response.Total.Amount) : 0;
   } catch {
     return 0;
@@ -99,7 +99,7 @@ export async function fetchAWSTopServices(selectedDate: string, limit = 10): Pro
   const byService = new Map<string, Map<string, number>>(); // service -> date -> cost
   let nextPageToken: string | undefined;
   do {
-    const response = await client.send(
+    const response = await costExplorer.send(
       new GetCostAndUsageCommand({
         TimePeriod: { Start: start, End: end },
         Granularity: "DAILY",

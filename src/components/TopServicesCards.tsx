@@ -1,5 +1,6 @@
 "use client"
 
+import { useEffect, useRef, useState } from "react"
 import { ServiceCost } from "@/lib/types"
 import { Card, CardContent } from "@/components/ui/card"
 import { CostSparkline } from "@/components/CostSparkline"
@@ -32,26 +33,120 @@ export function TopServicesCards({ services, isLoading }: TopServicesCardsProps)
     return <p className="text-sm text-muted-foreground">No service costs found for this day.</p>
   }
 
+  return <ServiceGrid services={services} />
+}
+
+// Anchors the enlarged card to the side of its grid cell that has room, per breakpoint
+// (1 column: full width; 2 columns: odd cards grow leftwards; 5 columns: the last two grow leftwards).
+function anchorClasses(i: number) {
+  const sm = i % 2 === 1 ? "sm:left-auto sm:right-0" : "sm:left-0 sm:right-auto"
+  const lg = i % 5 >= 3 ? "lg:left-auto lg:right-0" : "lg:left-0 lg:right-auto"
+  return `absolute top-0 left-0 z-20 shadow-xl ${sm} ${lg}`
+}
+const GROWN_WIDTH = "w-full sm:w-[calc(200%+1rem)] lg:w-[calc(250%+1.5rem)]"
+
+// Starts at the size of the card it covers, then grows (width + graph height) on the next frame.
+function GrowingCard({ i, ...props }: { i: number } & React.ComponentProps<typeof ServiceCard>) {
+  const [grown, setGrown] = useState(false)
+  useEffect(() => {
+    const id = requestAnimationFrame(() => setGrown(true))
+    return () => cancelAnimationFrame(id)
+  }, [])
   return (
-    <div className={grid}>
+    <ServiceCard
+      {...props}
+      expanded={grown}
+      className={`cursor-pointer transition-[width] duration-300 ease-out motion-reduce:transition-none ${
+        grown ? GROWN_WIDTH : "w-full"
+      } ${anchorClasses(i)}`}
+    />
+  )
+}
+
+function ServiceGrid({ services }: { services: ServiceCost[] }) {
+  const [open, setOpen] = useState<number | null>(null)
+  const gridRef = useRef<HTMLDivElement>(null)
+
+  // Close on Escape or a click outside the grid.
+  useEffect(() => {
+    if (open === null) return
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(null)
+    const onDown = (e: PointerEvent) => {
+      if (!gridRef.current?.contains(e.target as Node)) setOpen(null)
+    }
+    document.addEventListener("keydown", onKey)
+    document.addEventListener("pointerdown", onDown)
+    return () => {
+      document.removeEventListener("keydown", onKey)
+      document.removeEventListener("pointerdown", onDown)
+    }
+  }, [open])
+
+  return (
+    <div ref={gridRef} className={grid}>
       {services.map((s, i) => {
         const color = ACCENTS[i % ACCENTS.length]
+        const isOpen = open === i
+        const toggle = () => setOpen(isOpen ? null : i)
+        const interactive = {
+          role: "button" as const,
+          tabIndex: 0,
+          "aria-expanded": isOpen,
+          onClick: toggle,
+          onKeyDown: (e: React.KeyboardEvent) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault()
+              toggle()
+            }
+          },
+        }
         return (
-        <Card key={s.service}>
-          <CardContent className="space-y-2 p-4">
-            <div className="flex items-center gap-2 text-xs text-muted-foreground">
-              <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
-              #{i + 1}
-            </div>
-            <p className="line-clamp-2 min-h-10 text-sm font-medium leading-5" title={s.service}>
-              {s.service}
-            </p>
-            <p className="text-xl font-semibold tabular-nums">{usd.format(s.cost)}</p>
-            <CostSparkline data={s.history} color={color} delay={i * 60} />
-          </CardContent>
-        </Card>
+          // The cell keeps its size in the grid; the enlarged copy floats over its neighbours.
+          <div key={s.service} className="relative">
+            <ServiceCard
+              s={s}
+              rank={i + 1}
+              color={color}
+              delay={i * 60}
+              className={`cursor-pointer transition-colors hover:bg-accent/40 ${isOpen ? "invisible" : ""}`}
+              {...interactive}
+            />
+            {isOpen && (
+              <GrowingCard i={i} s={s} rank={i + 1} color={color} {...interactive} />
+            )}
+          </div>
         )
       })}
     </div>
+  )
+}
+
+function ServiceCard({
+  s, rank, color, delay = 0, expanded = false, className, ...rest
+}: {
+  s: ServiceCost
+  rank: number
+  color: string
+  delay?: number
+  expanded?: boolean
+  className?: string
+} & React.HTMLAttributes<HTMLDivElement>) {
+  return (
+    <Card className={className} {...rest}>
+      <CardContent className="space-y-2 p-4">
+        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+          <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
+          #{rank}
+        </div>
+        <p
+          className={`text-sm font-medium leading-5 ${expanded ? "" : "line-clamp-2 min-h-10"}`}
+          title={s.service}
+        >
+          {s.service}
+        </p>
+        <p className="text-xl font-semibold tabular-nums">{usd.format(s.cost)}</p>
+        <CostSparkline data={s.history} color={color} delay={delay} heightClass={expanded ? "h-40" : "h-14"} gridLines={expanded} />
+      </CardContent>
+    </Card>
   )
 }

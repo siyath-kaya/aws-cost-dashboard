@@ -9,6 +9,8 @@ interface CostSparklineProps {
   data: DailyCost[]
   color: string // hex color for the line, area and marker
   delay?: number // ms, to stagger the draw-in across cards
+  heightClass?: string // Tailwind height of the plot area
+  gridLines?: boolean // horizontal lines + labels at cost levels (for the enlarged card)
 }
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
@@ -18,7 +20,7 @@ const PAD = 4
 
 // Line chart of daily cost. The y-axis fits the series' own min/max so the *change* is visible;
 // the tooltip gives exact values. Hover (or touch) moves a crosshair and shows date + cost.
-export function CostSparkline({ data, color, delay = 0 }: CostSparklineProps) {
+export function CostSparkline({ data, color, delay = 0, heightClass = "h-14", gridLines = false }: CostSparklineProps) {
   const [hover, setHover] = useState<number | null>(null)
   // Reveal the line left to right once the graph scrolls into view.
   const [ref, ready] = useInView<HTMLDivElement>()
@@ -45,12 +47,15 @@ export function CostSparkline({ data, color, delay = 0 }: CostSparklineProps) {
     setHover(Math.round(frac * (data.length - 1)))
   }
 
+  // Evenly spaced cost levels from the series' low to its high.
+  const levels = max === min ? [min] : Array.from({ length: 5 }, (_, k) => min + ((max - min) * k) / 4)
+
   const first = data[0]
   const last = data[data.length - 1]
 
   return (
     <div ref={ref}>
-      <div className="relative h-14" onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
+      <div className={`relative transition-[height] duration-300 ease-out motion-reduce:transition-none ${heightClass}`} onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
         <svg
           viewBox={`0 0 ${W} ${H}`}
           preserveAspectRatio="none"
@@ -63,6 +68,10 @@ export function CostSparkline({ data, color, delay = 0 }: CostSparklineProps) {
           role="img"
           aria-label={`Daily cost from ${first.date} to ${last.date}: ${usd.format(first.cost)} to ${usd.format(last.cost)}, low ${usd.format(min)}, high ${usd.format(max)}`}
         >
+          {gridLines &&
+            levels.map((c) => (
+              <line key={c} x1={0} x2={W} y1={y(c)} y2={y(c)} className="stroke-border" strokeWidth={1} strokeDasharray="3 3" vectorEffect="non-scaling-stroke" />
+            ))}
           <line x1={0} x2={W} y1={H - 0.5} y2={H - 0.5} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
           <path d={area} fill={color} fillOpacity={0.15} stroke="none" />
           <path d={path} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
@@ -70,6 +79,16 @@ export function CostSparkline({ data, color, delay = 0 }: CostSparklineProps) {
             <line x1={x(active)} x2={x(active)} y1={0} y2={H} className="stroke-muted-foreground" strokeWidth={1} strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />
           )}
         </svg>
+        {gridLines &&
+          levels.map((c) => (
+            <span
+              key={c}
+              className="pointer-events-none absolute left-0 -translate-y-1/2 rounded bg-card/80 px-1 text-[10px] tabular-nums text-muted-foreground animate-in fade-in-0 duration-300"
+              style={{ top: `${(y(c) / H) * 100}%` }}
+            >
+              {usd.format(c)}
+            </span>
+          ))}
         {/* Marker as HTML so it stays round despite the stretched SVG; 8px with a 2px surface ring. */}
         <span
           className="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card transition-opacity duration-300 motion-reduce:transition-none"
