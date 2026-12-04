@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { fetchAWSTopServices } from "@/lib/aws";
+import { TOP_SERVICES_COUNT } from "@/lib/types";
 
 export const dynamic = "force-dynamic";
 
@@ -10,7 +11,7 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const data = await fetchAWSTopServices(date, 10);
+    const data = await fetchAWSTopServices(date, TOP_SERVICES_COUNT);
     return NextResponse.json({ data, selectedDate: date, lastUpdated: new Date().toISOString() });
   } catch (error) {
     console.error("AWS top services error:", error);

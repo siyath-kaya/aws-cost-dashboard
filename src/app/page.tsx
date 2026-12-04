@@ -10,14 +10,16 @@ import { LinearGauge } from "@/components/LinearGauge"
 import { useGaugeSettings } from "@/lib/gaugeSettings"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TopServicesCards } from "@/components/TopServicesCards"
+import { MonthlyComparisonChart } from "@/components/MonthlyComparisonChart"
 import { BillingTable } from "@/components/BillingTable"
 import { useDashboard } from "@/components/DashboardProvider"
+import { MONTHLY_HISTORY_MONTHS, TOP_SERVICES_COUNT } from "@/lib/types"
 import { createReportPdf } from "@/lib/report"
 import type { BedrockUsage } from "@/lib/types"
 
 export default function Dashboard() {
   const { infra, bedrock, setInfraDate, loadInfra } = useDashboard()
-  const { date: selectedDate, data, topServices, isLoading, lastUpdated, error } = infra
+  const { date: selectedDate, data, topServices, monthly, isLoading, lastUpdated, error } = infra
 
   // Fetches on first visit only; coming back to this page reuses the cached data.
   useEffect(() => {
@@ -126,10 +128,24 @@ export default function Dashboard() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Top 10 AWS Services on {format(selectedDate, "PPP")}</CardTitle>
+            <CardTitle>Top {TOP_SERVICES_COUNT} AWS Services on {format(selectedDate, "PPP")}</CardTitle>
           </CardHeader>
           <CardContent>
             <TopServicesCards services={topServices} isLoading={isLoading} />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Monthly cost vs. {MONTHLY_HISTORY_MONTHS}-month average</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <MonthlyComparisonChart
+              monthly={monthly}
+              services={topServices}
+              selectedDate={format(selectedDate, "yyyy-MM-dd")}
+              isLoading={isLoading}
+            />
           </CardContent>
         </Card>
       </div>

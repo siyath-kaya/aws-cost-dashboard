@@ -62,3 +62,21 @@ export interface ServiceCost {
   currency: string;
   history: DailyCost[]; // one entry per day, oldest first, ending on the selected day
 }
+
+// How many of the highest-costing services the Infra Costs page shows.
+export const TOP_SERVICES_COUNT = 15;
+
+// Cost of one service (or the AWS total) in the current month so far versus its recent monthly average.
+export interface MonthlyCost {
+  service: string;
+  current: number; // month-to-date, through the selected day
+  average: number; // mean of the previous MONTHLY_HISTORY_MONTHS full months
+  months: { month: string; cost: number }[]; // YYYY-MM, oldest first
+}
+
+export interface MonthlyComparison {
+  total: MonthlyCost; // all AWS cost except Bedrock
+  services: MonthlyCost[]; // every non-Bedrock service
+}
+
+export const MONTHLY_HISTORY_MONTHS = 4;

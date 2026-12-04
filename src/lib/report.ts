@@ -161,7 +161,7 @@ export async function createReportPdf(input: ReportInput): Promise<void> {
   y += 10;
 
   // ── Top services with sparklines ────────────────────────────────────────────
-  heading(`Top ${input.topServices.length || 10} AWS services (45-day trend)`);
+  heading(`Top ${input.topServices.length || 15} AWS services (45-day trend)`);
   if (input.topServices.length === 0) {
     text("No service data available.", PAGE_MARGIN, y + 10, { color: MUTED });
     y += 24;

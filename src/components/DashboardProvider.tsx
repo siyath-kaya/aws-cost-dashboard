@@ -2,7 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import { format, subDays } from "date-fns"
-import { BedrockUsage, PlatformBilling, ServiceCost } from "@/lib/types"
+import { BedrockUsage, MonthlyComparison, PlatformBilling, ServiceCost } from "@/lib/types"
 
 // Lives in the root layout, so it survives client-side page changes. Whatever was
 // last fetched stays here until the user asks for a refresh (or changes the date).
@@ -15,6 +15,7 @@ interface InfraState {
   date: Date
   data: PlatformBilling[]
   topServices: ServiceCost[]
+  monthly: MonthlyComparison | null
   loadedDate: string | null // date the cached data belongs to
   lastUpdated: string
   isLoading: boolean
@@ -52,6 +53,12 @@ async function fetchTopServices(date: string): Promise<ServiceCost[]> {
   return (await res.json()).data
 }
 
+async function fetchMonthly(date: string): Promise<MonthlyComparison> {
+  const res = await fetch(`${API_BASE}/aws/monthly?date=${date}`)
+  if (!res.ok) throw new Error("Failed to fetch monthly costs")
+  return (await res.json()).data
+}
+
 async function fetchBedrockUsage(from: string, to: string): Promise<BedrockUsage> {
   const res = await fetch(`${API_BASE}/bedrock-usage?from=${from}&to=${to}`)
   const body = await res.json()
@@ -64,6 +71,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     date: defaultDate(),
     data: [],
     topServices: [],
+    monthly: null,
     loadedDate: null,
     lastUpdated: "",
     isLoading: false,
@@ -99,11 +107,15 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         console.error(err)
         return [] as ServiceCost[]
       }),
+      fetchMonthly(dateStr).catch((err) => {
+        console.error(err)
+        return null
+      }),
     ])
-      .then(([data, topServices]) => {
+      .then(([data, topServices, monthly]) => {
         if (req !== infraReq.current) return
         setInfra((s) => ({
-          ...s, data, topServices, loadedDate: dateStr, lastUpdated: new Date().toISOString(), isLoading: false,
+          ...s, data, topServices, monthly, loadedDate: dateStr, lastUpdated: new Date().toISOString(), isLoading: false,
         }))
       })
       .catch((err) => {

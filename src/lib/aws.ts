@@ -4,7 +4,7 @@ import {
   GetCostForecastCommand,
   GetDimensionValuesCommand,
 } from "@aws-sdk/client-cost-explorer";
-import { PlatformBilling, ServiceCost } from "./types";
+import { MONTHLY_HISTORY_MONTHS, MonthlyComparison, MonthlyCost, PlatformBilling, ServiceCost } from "./types";
 
 export const costExplorer = new CostExplorerClient({
   region: process.env.AWS_REGION || "us-east-1",
@@ -208,4 +208,61 @@ export async function fetchAWSBilling(selectedDate: string): Promise<PlatformBil
       currency: "USD",
     },
   ];
+}
+// Month-to-date cost (through the selected day) and the average of the previous
+// MONTHLY_HISTORY_MONTHS full months, for every non-Bedrock service and for their total.
+export async function fetchAWSMonthlyComparison(selectedDate: string): Promise<MonthlyComparison> {
+  const selected = new Date(`${selectedDate}T00:00:00Z`);
+  const y = selected.getUTCFullYear();
+  const m = selected.getUTCMonth();
+  const monthKey = (offset: number) => formatDate(new Date(Date.UTC(y, m + offset, 1))).slice(0, 7);
+  const pastKeys = Array.from({ length: MONTHLY_HISTORY_MONTHS }, (_, i) => monthKey(i - MONTHLY_HISTORY_MONTHS));
+  const currentKey = monthKey(0);
+  const start = `${pastKeys[0]}-01`;
+  const end = formatDate(addDays(selected, 1)); // exclusive
+
+  const byService = new Map<string, Map<string, number>>(); // service -> YYYY-MM -> cost
+  let nextPageToken: string | undefined;
+  do {
+    const response = await costExplorer.send(
+      new GetCostAndUsageCommand({
+        TimePeriod: { Start: start, End: end },
+        Granularity: "MONTHLY",
+        Metrics: ["UnblendedCost"],
+        GroupBy: [{ Type: "DIMENSION", Key: "SERVICE" }],
+        NextPageToken: nextPageToken,
+      })
+    );
+    for (const result of response.ResultsByTime ?? []) {
+      const key = result.TimePeriod?.Start?.slice(0, 7);
+      if (!key) continue;
+      for (const group of result.Groups ?? []) {
+        const name = group.Keys?.[0];
+        if (!name || name.toLowerCase().includes("bedrock")) continue;
+        const perMonth = byService.get(name) ?? new Map<string, number>();
+        perMonth.set(key, (perMonth.get(key) ?? 0) + parseFloat(group.Metrics?.UnblendedCost?.Amount ?? "0"));
+        byService.set(name, perMonth);
+      }
+    }
+    nextPageToken = response.NextPageToken;
+  } while (nextPageToken);
+
+  const build = (service: string, perMonth: Map<string, number>): MonthlyCost => {
+    const months = pastKeys.map((month) => ({ month, cost: perMonth.get(month) ?? 0 }));
+    return {
+      service,
+      current: perMonth.get(currentKey) ?? 0,
+      average: months.reduce((s, x) => s + x.cost, 0) / months.length,
+      months,
+    };
+  };
+
+  const totalPerMonth = new Map<string, number>();
+  for (const perMonth of byService.values()) {
+    for (const [k, v] of perMonth) totalPerMonth.set(k, (totalPerMonth.get(k) ?? 0) + v);
+  }
+  return {
+    total: build("Total (excl. Bedrock)", totalPerMonth),
+    services: [...byService].map(([name, perMonth]) => build(name, perMonth)),
+  };
 }

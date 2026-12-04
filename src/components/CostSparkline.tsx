@@ -83,7 +83,7 @@ export function CostSparkline({ data, color, delay = 0, heightClass = "h-14", gr
           levels.map((c) => (
             <span
               key={c}
-              className="pointer-events-none absolute left-0 -translate-y-1/2 rounded bg-card/80 px-1 text-[10px] tabular-nums text-muted-foreground animate-in fade-in-0 duration-300"
+              className="pointer-events-none absolute left-0 -translate-y-1/2 rounded bg-card/80 dark:bg-muted/80 px-1 text-[10px] tabular-nums text-muted-foreground animate-in fade-in-0 duration-300"
               style={{ top: `${(y(c) / H) * 100}%` }}
             >
               {usd.format(c)}
@@ -91,7 +91,7 @@ export function CostSparkline({ data, color, delay = 0, heightClass = "h-14", gr
           ))}
         {/* Marker as HTML so it stays round despite the stretched SVG; 8px with a 2px surface ring. */}
         <span
-          className="pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-card transition-opacity duration-300 motion-reduce:transition-none"
+          className={`pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ${gridLines ? "ring-card dark:ring-muted" : "ring-card"} transition-opacity duration-300 motion-reduce:transition-none`}
           style={{
             left: `${pct}%`,
             top: `${topPct}%`,
