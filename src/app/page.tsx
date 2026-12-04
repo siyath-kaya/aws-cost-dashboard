@@ -107,7 +107,6 @@ export default function Dashboard() {
             <BillingTable
               data={data}
               isLoading={isLoading}
-              selectedDate={format(selectedDate, "yyyy-MM-dd")}
               lastUpdated={lastUpdated}
             />
             <div className="mt-6 space-y-6 border-t pt-6">

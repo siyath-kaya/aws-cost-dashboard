@@ -4,13 +4,12 @@ import * as React from "react"
 import { ChevronLeft, ChevronRight } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { buttonVariants } from "@/components/ui/button"
-import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, addMonths, subMonths, isSameMonth, isSameDay, isWithinInterval } from "date-fns"
+import { format, startOfMonth, endOfMonth, startOfWeek, endOfWeek, addDays, addMonths, subMonths, isSameMonth, isSameDay } from "date-fns"
 
 interface CalendarProps {
   selected?: Date
   onSelect: (date: Date) => void
   disabled?: boolean
-  initialFocus?: boolean
   fromDate?: Date
   toDate?: Date
 }
@@ -19,7 +18,6 @@ function Calendar({
   selected,
   onSelect,
   disabled,
-  initialFocus,
   fromDate,
   toDate,
 }: CalendarProps) {

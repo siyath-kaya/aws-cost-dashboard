@@ -1,11 +1,10 @@
 "use client"
 
 import * as React from "react"
-import { format, parseISO } from "date-fns"
+import { format } from "date-fns"
 import { CalendarIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
 
@@ -41,7 +40,6 @@ export function DatePicker({
           selected={value}
           onSelect={onChange}
           disabled={disabled}
-          initialFocus
         />
       </PopoverContent>
     </Popover>

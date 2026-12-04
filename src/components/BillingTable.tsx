@@ -1,7 +1,6 @@
 "use client"
 
 import { PlatformBilling } from "@/lib/types"
-import { cn } from "@/lib/utils"
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableFooter } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -9,7 +8,6 @@ import { Skeleton } from "@/components/ui/skeleton"
 interface BillingTableProps {
   data: PlatformBilling[]
   isLoading?: boolean
-  selectedDate: string
   lastUpdated: string
 }
 
@@ -46,7 +44,7 @@ function getDeltaBadge(current: number, previous: number) {
   )
 }
 
-export function BillingTable({ data, isLoading, selectedDate, lastUpdated }: BillingTableProps) {
+export function BillingTable({ data, isLoading, lastUpdated }: BillingTableProps) {
   const totalPreviousDay = data.reduce((sum, row) => sum + row.previousDayCost, 0)
   const totalSelectedDay = data.reduce((sum, row) => sum + row.billingDayCost, 0)
   const totalAvgDaily = data.reduce((sum, row) => sum + row.avgDailyCost7Days, 0)
