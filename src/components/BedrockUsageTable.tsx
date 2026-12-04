@@ -44,7 +44,10 @@ export function BedrockUsageTable({ data, isLoading }: BedrockUsageTableProps) {
         <span>
           {data.start_date} → {data.end_date} ({data.num_days} day{data.num_days === 1 ? "" : "s"})
         </span>
-        <Badge variant={data.cost_mode === "ce_calibrated" ? "success" : "warning"}>
+        <Badge
+          variant="secondary"
+          className={data.cost_mode === "ce_calibrated" ? "bg-success/15 text-success" : "bg-warning/15 text-warning"}
+        >
           {data.cost_mode === "ce_calibrated"
             ? "Calibrated to Cost Explorer"
             : data.cost_mode === "mixed"
@@ -53,51 +56,49 @@ export function BedrockUsageTable({ data, isLoading }: BedrockUsageTableProps) {
         </Badge>
       </div>
 
-      <div className="overflow-x-auto">
-        <Table>
-          <TableHeader>
-            <TableRow>
-              {columns.map((c, i) => (
-                <TableHead key={c} className={i >= 2 ? "text-right" : undefined}>{c}</TableHead>
-              ))}
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {by_user.map((u) => (
-              <TableRow key={`${u.user}-${u.access}`}>
-                <TableCell className="font-medium">{u.user}</TableCell>
-                <TableCell>
-                  <span className="inline-flex items-center gap-2">
-                    <span className={`h-2 w-2 rounded-full ${ACCESS_DOT[u.access] ?? "bg-teal-600"}`} />
-                    {u.access}
-                  </span>
-                </TableCell>
-                <TableCell className="text-right">{num.format(u.calls)}</TableCell>
-                <TableCell className="text-right">{num.format(u.input_tokens)}</TableCell>
-                <TableCell className="text-right">{num.format(u.output_tokens)}</TableCell>
-                <TableCell className="text-right">{num.format(u.cache_write_tokens)}</TableCell>
-                <TableCell className="text-right">{num.format(u.cache_read_tokens)}</TableCell>
-                <TableCell className="text-right">{usd.format(u.cost)}</TableCell>
-              </TableRow>
+      <Table>
+        <TableHeader>
+          <TableRow>
+            {columns.map((c, i) => (
+              <TableHead key={c} className={i >= 2 ? "text-right" : undefined}>{c}</TableHead>
             ))}
-          </TableBody>
-          <TableFooter>
-            <TableRow className="font-semibold bg-muted/50">
-              <TableCell>Total</TableCell>
-              <TableCell />
-              <TableCell className="text-right">{num.format(totals.calls)}</TableCell>
-              <TableCell className="text-right">{num.format(totals.input_tokens)}</TableCell>
-              <TableCell className="text-right">{num.format(totals.output_tokens)}</TableCell>
-              <TableCell className="text-right">{num.format(totals.cache_write_tokens)}</TableCell>
-              <TableCell className="text-right">{num.format(totals.cache_read_tokens)}</TableCell>
-              <TableCell className="text-right">{usd.format(totals.cost)}</TableCell>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          {by_user.map((u) => (
+            <TableRow key={`${u.user}-${u.access}`}>
+              <TableCell className="font-medium">{u.user}</TableCell>
+              <TableCell>
+                <span className="inline-flex items-center gap-2">
+                  <span className={`h-2 w-2 rounded-full ${ACCESS_DOT[u.access] ?? "bg-teal-600"}`} />
+                  {u.access}
+                </span>
+              </TableCell>
+              <TableCell className="text-right">{num.format(u.calls)}</TableCell>
+              <TableCell className="text-right">{num.format(u.input_tokens)}</TableCell>
+              <TableCell className="text-right">{num.format(u.output_tokens)}</TableCell>
+              <TableCell className="text-right">{num.format(u.cache_write_tokens)}</TableCell>
+              <TableCell className="text-right">{num.format(u.cache_read_tokens)}</TableCell>
+              <TableCell className="text-right">{usd.format(u.cost)}</TableCell>
             </TableRow>
-          </TableFooter>
-        </Table>
-      </div>
+          ))}
+        </TableBody>
+        <TableFooter>
+          <TableRow className="font-semibold bg-muted/50">
+            <TableCell>Total</TableCell>
+            <TableCell />
+            <TableCell className="text-right">{num.format(totals.calls)}</TableCell>
+            <TableCell className="text-right">{num.format(totals.input_tokens)}</TableCell>
+            <TableCell className="text-right">{num.format(totals.output_tokens)}</TableCell>
+            <TableCell className="text-right">{num.format(totals.cache_write_tokens)}</TableCell>
+            <TableCell className="text-right">{num.format(totals.cache_read_tokens)}</TableCell>
+            <TableCell className="text-right">{usd.format(totals.cost)}</TableCell>
+          </TableRow>
+        </TableFooter>
+      </Table>
 
       {data.days.length > 1 && (
-        <div className="overflow-x-auto">
+        <div>
           <h3 className="mb-2 text-sm font-medium">Daily totals</h3>
           <Table>
             <TableHeader>

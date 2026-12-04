@@ -38,7 +38,10 @@ function getDeltaBadge(current: number, previous: number) {
   const delta = ((current - previous) / previous) * 100
   const isPositive = delta >= 0
   return (
-    <Badge variant={isPositive ? "destructive" : "success"} className="ml-2 text-xs">
+    <Badge
+      variant="secondary"
+      className={`ml-2 ${isPositive ? "bg-red-600/15 text-red-600 dark:text-red-400" : "bg-success/15 text-success"}`}
+    >
       {isPositive ? "+" : ""}{delta.toFixed(1)}%
     </Badge>
   )
@@ -81,7 +84,7 @@ export function BillingTable({ data, isLoading, lastUpdated }: BillingTableProps
   }
 
   return (
-    <div className="overflow-x-auto">
+    <div>
       <Table>
         <TableHeader>
           <TableRow>

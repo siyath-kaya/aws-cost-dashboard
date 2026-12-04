@@ -41,7 +41,7 @@ export function TopServicesCards({ services, isLoading }: TopServicesCardsProps)
 function anchorClasses(i: number) {
   const sm = i % 2 === 1 ? "sm:left-auto sm:right-0" : "sm:left-0 sm:right-auto"
   const lg = i % 5 >= 3 ? "lg:left-auto lg:right-0" : "lg:left-0 lg:right-auto"
-  return `absolute top-0 left-0 z-20 shadow-xl dark:border-white/40 dark:shadow-[0_0_3px_1px_rgba(255,255,255,0.45),0_20px_25px_-5px_rgba(0,0,0,0.5)] ${sm} ${lg}`
+  return `absolute top-0 left-0 z-20 shadow-xl dark:ring-white/40 dark:shadow-[0_0_3px_1px_rgba(255,255,255,0.45),0_20px_25px_-5px_rgba(0,0,0,0.5)] ${sm} ${lg}`
 }
 const GROWN_WIDTH = "w-full sm:w-[calc(200%+1rem)] lg:w-[calc(250%+1.5rem)]"
 
@@ -133,7 +133,7 @@ function ServiceCard({
 } & React.HTMLAttributes<HTMLDivElement>) {
   return (
     <Card className={className} {...rest}>
-      <CardContent className="space-y-2 p-4">
+      <CardContent className="space-y-2">
         <div className="flex items-center gap-2 text-xs text-muted-foreground">
           <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
           #{rank}

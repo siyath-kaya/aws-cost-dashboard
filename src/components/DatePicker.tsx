@@ -5,8 +5,8 @@ import { format } from "date-fns"
 import { CalendarIcon } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Calendar } from "@/components/ui/calendar"
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 
 interface DatePickerProps {
   value?: Date
@@ -16,6 +16,7 @@ interface DatePickerProps {
   className?: string
 }
 
+// shadcn "Date Picker": a Popover holding a single-date Calendar.
 export function DatePicker({
   value,
   onChange,
@@ -23,22 +24,32 @@ export function DatePicker({
   placeholder = "Select date",
   className,
 }: DatePickerProps) {
+  const [open, setOpen] = React.useState(false)
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>
         <Button
           variant="outline"
-          className={cn("w-[280px] justify-start text-left font-normal", className)}
+          data-empty={!value}
+          className={cn(
+            "w-[280px] justify-start text-left font-normal data-[empty=true]:text-muted-foreground",
+            className
+          )}
           disabled={disabled}
         >
-          <CalendarIcon className="mr-2 h-4 w-4" />
-          {value ? format(value, "PPP") : placeholder}
+          <CalendarIcon data-icon="inline-start" />
+          {value ? format(value, "PPP") : <span>{placeholder}</span>}
         </Button>
       </PopoverTrigger>
       <PopoverContent className="w-auto p-0" align="start">
         <Calendar
+          mode="single"
           selected={value}
-          onSelect={onChange}
+          defaultMonth={value}
+          onSelect={(d) => {
+            onChange(d)
+            if (d) setOpen(false)
+          }}
           disabled={disabled}
         />
       </PopoverContent>

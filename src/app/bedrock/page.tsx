@@ -3,7 +3,7 @@
 import { RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
-import { DatePicker } from "@/components/DatePicker"
+import { DateRangePicker } from "@/components/DateRangePicker"
 import { BedrockUsageTable } from "@/components/BedrockUsageTable"
 import { useDashboard } from "@/components/DashboardProvider"
 
@@ -27,21 +27,13 @@ export default function BedrockUsagePage() {
             <div className="flex flex-wrap items-center justify-between gap-4">
               <CardTitle>Bedrock Usage by User</CardTitle>
               <div className="flex flex-wrap items-center gap-2">
-                <DatePicker
-                  value={rangeFrom}
-                  onChange={(d) => d && setBedrockRange({ from: d })}
-                  placeholder="From"
-                  className="w-[200px]"
-                />
-                <span className="text-muted-foreground">to</span>
-                <DatePicker
-                  value={rangeTo}
-                  onChange={(d) => d && setBedrockRange({ to: d })}
-                  placeholder="To"
-                  className="w-[200px]"
+                <DateRangePicker
+                  from={rangeFrom}
+                  to={rangeTo}
+                  onChange={(r) => setBedrockRange(r)}
                 />
                 <Button onClick={loadUsage} disabled={usageLoading} variant="outline">
-                  <RefreshCw className={`mr-2 h-4 w-4 ${usageLoading ? "animate-spin" : ""}`} />
+                  <RefreshCw data-icon="inline-start" className={usageLoading ? "animate-spin" : ""} />
                   Fetch usage
                 </Button>
               </div>

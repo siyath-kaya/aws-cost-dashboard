@@ -2,6 +2,7 @@
 
 import { GaugeLimits, gaugeMax } from "@/lib/gaugeSettings"
 import { useInView } from "@/lib/useInView"
+import { Badge } from "@/components/ui/badge"
 
 interface LinearGaugeProps {
   label: string
@@ -13,9 +14,9 @@ const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" 
 
 // Full class names so Tailwind generates them.
 const ZONES = {
-  ok: { bar: "bg-emerald-600", text: "text-emerald-600", label: "Below lower limit" },
-  warn: { bar: "bg-amber-600", text: "text-amber-600", label: "Between limits" },
-  over: { bar: "bg-red-600", text: "text-red-600", label: "Over higher limit" },
+  ok: { bar: "bg-emerald-600", badge: "bg-success/15 text-success", label: "Below lower limit" },
+  warn: { bar: "bg-amber-600", badge: "bg-warning/15 text-warning", label: "Between limits" },
+  over: { bar: "bg-red-600", badge: "bg-red-600/15 text-red-600 dark:text-red-400", label: "Over higher limit" },
 }
 
 // Horizontal gauge from $0 to (higher limit x 130%). The bar is split into three zones;
@@ -43,9 +44,9 @@ export function LinearGauge({ label, value, limits }: LinearGaugeProps) {
     <div ref={ref} className="space-y-2">
       <div className="flex items-baseline justify-between gap-4">
         <span className="text-xl font-medium">{label}</span>
-        <span className="text-sm">
-          <span className="text-xl font-semibold tabular-nums">{usd.format(value)}</span>{" "}
-          <span className={`font-medium ${zone.text}`}>{zone.label}</span>
+        <span className="flex items-center gap-2">
+          <span className="text-xl font-semibold tabular-nums">{usd.format(value)}</span>
+          <Badge variant="secondary" className={zone.badge}>{zone.label}</Badge>
         </span>
       </div>
 

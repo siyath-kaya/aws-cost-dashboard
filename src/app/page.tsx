@@ -83,11 +83,11 @@ export default function Dashboard() {
               placeholder="Select billing date"
             />
             <Button onClick={handleRefresh} disabled={isLoading} variant="outline">
-              <RefreshCw className={`mr-2 h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
+              <RefreshCw data-icon="inline-start" className={isLoading ? "animate-spin" : ""} />
               Refresh
             </Button>
             <Button onClick={handleReport} disabled={isLoading || reporting || data.length === 0}>
-              <FileText className="mr-2 h-4 w-4" />
+              <FileText data-icon="inline-start" />
               {reporting ? "Preparing…" : "Create a report"}
             </Button>
           </div>

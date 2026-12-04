@@ -25,7 +25,9 @@
     "jspdf-autotable": "^5.0.9",
     "lucide-react": "^1.48.0",
     "next": "16.3.6",
+    "radix-ui": "^1.8.1",
     "react": "19.2.8",
+    "react-day-picker": "^10.0.2",
     "react-dom": "19.2.8",
     "tailwind-merge": "^3.7.0"
   },
