@@ -10,6 +10,7 @@ import { LinearGauge } from "@/components/LinearGauge"
 import { useGaugeSettings } from "@/lib/gaugeSettings"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TopServicesCards } from "@/components/TopServicesCards"
+import { ClaudeLogo } from "@/components/ClaudeLogo"
 import { MonthlyComparisonChart } from "@/components/MonthlyComparisonChart"
 import { BillingTable } from "@/components/BillingTable"
 import { useDashboard } from "@/components/DashboardProvider"
@@ -51,7 +52,7 @@ export default function Dashboard() {
       }
     }
     try {
-      await createReportPdf({ date: dateStr, billing: data, topServices, gauges, bedrockUsage: usage, bedrockError })
+      await createReportPdf({ date: dateStr, billing: data, topServices, monthly, gauges, bedrockUsage: usage, bedrockError })
     } catch (err) {
       console.error(err)
       setReportError("Failed to create the report")
@@ -145,6 +146,19 @@ export default function Dashboard() {
               selectedDate={format(selectedDate, "yyyy-MM-dd")}
               isLoading={isLoading}
             />
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardContent className="flex flex-col items-center gap-1 py-4 text-center">
+            <h2 className="text-xl font-semibold tracking-tight">Insights</h2>
+            <p className="flex items-center gap-2 text-sm text-muted-foreground">
+              Powered by Claude
+              <ClaudeLogo className="h-5 w-5" />
+            </p>
+            <p className="flex items-center my-1 gap-5 text-xs text-muted-foreground">
+              Add your Claude API key to get insights on your infra costs.
+            </p>
           </CardContent>
         </Card>
       </div>

@@ -84,14 +84,12 @@ async function getCostForecast(
   }
 }
 
-export const SERVICE_HISTORY_DAYS = 45;
-
 // Highest-costing AWS services (Bedrock excluded, since it has its own page) on the selected day,
-// each with its daily cost for the SERVICE_HISTORY_DAYS days ending on that day.
-export async function fetchAWSTopServices(selectedDate: string, limit = 10): Promise<ServiceCost[]> {
+// each with its daily cost for the `historyDays` days ending on that day.
+export async function fetchAWSTopServices(selectedDate: string, historyDays: number, limit = 10): Promise<ServiceCost[]> {
   const selected = new Date(`${selectedDate}T00:00:00Z`);
-  const days = Array.from({ length: SERVICE_HISTORY_DAYS }, (_, i) =>
-    formatDate(addDays(selected, i - (SERVICE_HISTORY_DAYS - 1)))
+  const days = Array.from({ length: historyDays }, (_, i) =>
+    formatDate(addDays(selected, i - (historyDays - 1)))
   );
   const start = days[0];
   const end = formatDate(addDays(selected, 1)); // End is exclusive

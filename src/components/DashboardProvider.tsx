@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import { format, subDays } from "date-fns"
+import { getHistoryDays } from "@/lib/historySettings"
 import { BedrockUsage, MonthlyComparison, PlatformBilling, ServiceCost } from "@/lib/types"
 
 // Lives in the root layout, so it survives client-side page changes. Whatever was
@@ -17,6 +18,7 @@ interface InfraState {
   topServices: ServiceCost[]
   monthly: MonthlyComparison | null
   loadedDate: string | null // date the cached data belongs to
+  loadedDays: number | null // sparkline history length the cached services were fetched with
   lastUpdated: string
   isLoading: boolean
   error: string | null
@@ -47,8 +49,8 @@ async function fetchBillingData(date: string): Promise<PlatformBilling[]> {
   return (await res.json()).data
 }
 
-async function fetchTopServices(date: string): Promise<ServiceCost[]> {
-  const res = await fetch(`${API_BASE}/aws/services?date=${date}`)
+async function fetchTopServices(date: string, days: number): Promise<ServiceCost[]> {
+  const res = await fetch(`${API_BASE}/aws/services?date=${date}&days=${days}`)
   if (!res.ok) throw new Error("Failed to fetch top services")
   return (await res.json()).data
 }
@@ -73,6 +75,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     topServices: [],
     monthly: null,
     loadedDate: null,
+    loadedDays: null,
     lastUpdated: "",
     isLoading: false,
     error: null,
@@ -95,15 +98,16 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
   const infraReq = useRef(0)
 
   const loadInfra = useCallback((force = false) => {
-    const { date, loadedDate, isLoading } = infraRef.current
+    const { date, loadedDate, loadedDays, isLoading } = infraRef.current
     const dateStr = fmt(date)
-    if (!force && (loadedDate === dateStr || isLoading)) return // cached or already in flight
+    const days = getHistoryDays()
+    if (!force && (isLoading || (loadedDate === dateStr && loadedDays === days))) return // cached or already in flight
     const req = ++infraReq.current
     setInfra((s) => ({ ...s, isLoading: true, error: null }))
     // The service breakdown is secondary: if it fails, the billing table still loads.
     Promise.all([
       fetchBillingData(dateStr),
-      fetchTopServices(dateStr).catch((err) => {
+      fetchTopServices(dateStr, days).catch((err) => {
         console.error(err)
         return [] as ServiceCost[]
       }),
@@ -115,7 +119,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
       .then(([data, topServices, monthly]) => {
         if (req !== infraReq.current) return
         setInfra((s) => ({
-          ...s, data, topServices, monthly, loadedDate: dateStr, lastUpdated: new Date().toISOString(), isLoading: false,
+          ...s, data, topServices, monthly, loadedDate: dateStr, loadedDays: days, lastUpdated: new Date().toISOString(), isLoading: false,
         }))
       })
       .catch((err) => {

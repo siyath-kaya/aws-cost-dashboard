@@ -1,10 +1,11 @@
 import { GaugeSettings, GaugeLimits, gaugeMax } from "./gaugeSettings";
-import { BedrockUsage, PlatformBilling, ServiceCost } from "./types";
+import { BedrockUsage, MONTHLY_HISTORY_MONTHS, MonthlyComparison, PlatformBilling, ServiceCost } from "./types";
 
 export interface ReportInput {
   date: string; // YYYY-MM-DD, the billing day
   billing: PlatformBilling[];
   topServices: ServiceCost[];
+  monthly: MonthlyComparison | null;
   gauges: GaugeSettings;
   bedrockUsage: BedrockUsage | null;
   bedrockError?: string;
@@ -31,6 +32,7 @@ const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" 
 const num = new Intl.NumberFormat("en-US");
 
 const PAGE_MARGIN = 40;
+const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 // Totals-row cells: first (label) column left-aligned, the rest right-aligned like the numbers above.
 const footRow = (cells: string[]) =>
@@ -161,7 +163,7 @@ export async function createReportPdf(input: ReportInput): Promise<void> {
   y += 10;
 
   // ── Top services with sparklines ────────────────────────────────────────────
-  heading(`Top ${input.topServices.length || 15} AWS services (45-day trend)`);
+  heading(`Top ${input.topServices.length || 15} AWS services (${input.topServices[0]?.history.length ?? 45}-day trend)`);
   if (input.topServices.length === 0) {
     text("No service data available.", PAGE_MARGIN, y + 10, { color: MUTED });
     y += 24;
@@ -217,6 +219,113 @@ export async function createReportPdf(input: ReportInput): Promise<void> {
     });
   }
   y += 6;
+
+  // ── Month-to-date vs. average ───────────────────────────────────────────────
+  heading(`Month-to-date vs. ${MONTHLY_HISTORY_MONTHS}-month average`);
+  const monthly = input.monthly;
+  if (!monthly) {
+    text("Monthly cost history is not available.", PAGE_MARGIN, y + 10, { color: MUTED });
+    y += 24;
+  } else {
+    const [yr, mo, dayOfMonth] = input.date.split("-").map(Number);
+    const daysInMonth = new Date(Date.UTC(yr, mo, 0)).getUTCDate();
+    const factor = daysInMonth / dayOfMonth;
+    const byName = new Map(monthly.services.map((s) => [s.service, s]));
+    const rows = [
+      monthly.total,
+      ...input.topServices.flatMap((s) => {
+        const item = byName.get(s.service);
+        return item ? [item] : [];
+      }),
+    ].map((item) => {
+      const projected = item.current * factor;
+      return { item, projected, diff: projected - item.average, pct: item.average > 0 ? ((projected - item.average) / item.average) * 100 : null };
+    });
+    const monthLabel = (m: string) => new Date(`${m}-01T00:00:00Z`).toLocaleString("en-US", { month: "short", year: "2-digit", timeZone: "UTC" });
+    const monthHeads = monthly.total.months.map((m) => monthLabel(m.month));
+    const signed = (n: number) => `${n >= 0 ? "+" : "-"}${usd.format(Math.abs(n))}`;
+    const signedPct = (n: number | null) => (n === null ? "n/a" : `${n >= 0 ? "+" : "-"}${Math.abs(n).toFixed(1)}%`);
+
+    text(
+      `Through day ${dayOfMonth} of ${daysInMonth}. Projected = month-to-date x ${daysInMonth} / ${dayOfMonth} (current run rate). ` +
+        `Average = mean of the previous ${MONTHLY_HISTORY_MONTHS} full months. Bedrock is excluded.`,
+      PAGE_MARGIN, y + 8, { size: 8, color: MUTED },
+    );
+    y += 16;
+    autoTable(doc, {
+      startY: y,
+      margin: { left: PAGE_MARGIN, right: PAGE_MARGIN },
+      head: [["Service", ...monthHeads, "Average", "Current (MTD)", "Projected", "Proj. vs avg", "%"]],
+      body: rows.map(({ item, projected, diff, pct }, i) => [
+        i === 0 ? "Total (excl. Bedrock)" : item.service,
+        ...item.months.map((m) => usd.format(m.cost)),
+        usd.format(item.average),
+        usd.format(item.current),
+        usd.format(projected),
+        signed(diff),
+        signedPct(pct),
+      ]),
+      styles: { fontSize: 7, cellPadding: 3 },
+      headStyles: { fillColor: INK },
+      columnStyles: {
+        0: { cellWidth: 92 },
+        ...Object.fromEntries(Array.from({ length: monthHeads.length + 5 }, (_, k) => [k + 1, { halign: "right" as const }])),
+      },
+      didParseCell: (d) => {
+        if (d.section === "body" && d.row.index === 0) {
+          d.cell.styles.fontStyle = "bold";
+          d.cell.styles.fillColor = [241, 245, 249];
+        }
+        // Colour the difference columns: red when projected is above the average, green when below.
+        if (d.section === "body" && d.column.index >= monthHeads.length + 4) {
+          const r = rows[d.row.index];
+          d.cell.styles.textColor = r.diff > 0 ? RED : EMERALD;
+          d.cell.styles.fontStyle = "bold";
+        }
+      },
+    });
+    y = lastTableY() + 18;
+
+    // Bars: month-to-date (solid), projected month end (light extension), average (vertical line).
+    ensure(40);
+    text("Visual comparison (each row has its own scale)", PAGE_MARGIN, y + 8, { size: 9, bold: true });
+    const legendY = y + 8;
+    const lx = pageW - PAGE_MARGIN;
+    doc.setFillColor(...INK);
+    doc.rect(lx - 300, legendY - 6, 10, 6, "F");
+    text(`${MONTH_NAMES[mo - 1]} so far`, lx - 287, legendY, { size: 7, color: MUTED });
+    doc.setFillColor(...tint(INK, 0.75));
+    doc.rect(lx - 215, legendY - 6, 10, 6, "F");
+    text("projected month end", lx - 202, legendY, { size: 7, color: MUTED });
+    doc.setFillColor(...RED);
+    doc.rect(lx - 108, legendY - 8, 1.5, 10, "F");
+    text(`${MONTHLY_HISTORY_MONTHS}-month average`, lx - 102, legendY, { size: 7, color: MUTED });
+    y += 18;
+
+    const nameW = 130;
+    const valW = 150;
+    const barX = PAGE_MARGIN + nameW + 6;
+    const barW = contentW - nameW - valW - 12;
+    const rowH = 22;
+    rows.forEach(({ item, projected }, i) => {
+      ensure(rowH);
+      const color = i === 0 ? INK : ACCENTS[(i - 1) % ACCENTS.length];
+      const scale = Math.max(item.current, projected, item.average) * 1.1 || 1;
+      const w = (n: number) => Math.min(barW, (n / scale) * barW);
+      const name = doc.splitTextToSize(i === 0 ? "Total (excl. Bedrock)" : item.service, nameW)[0] as string;
+      text(name, PAGE_MARGIN, y + 11, { size: 8, bold: i === 0 });
+      doc.setFillColor(...tint(color, 0.75));
+      doc.rect(barX, y + 4, w(projected), 9, "F");
+      doc.setFillColor(...color);
+      doc.rect(barX, y + 4, w(item.current), 9, "F");
+      doc.setFillColor(...RED);
+      doc.rect(barX + w(item.average) - 0.75, y + 1, 1.5, 15, "F");
+      text(`${usd.format(item.current)} / ${usd.format(projected)} / ${usd.format(item.average)}`, pageW - PAGE_MARGIN, y + 11, { size: 7.5, align: "right" });
+      y += rowH;
+    });
+    text("Values: current / projected / average", pageW - PAGE_MARGIN, y + 8, { size: 7, color: MUTED, align: "right" });
+    y += 20;
+  }
 
   // ── Bedrock usage per user ──────────────────────────────────────────────────
   heading("Bedrock usage per user");

@@ -10,8 +10,13 @@ export async function GET(request: NextRequest) {
     return NextResponse.json({ error: "Provide a valid 'date' (YYYY-MM-DD)" }, { status: 400 });
   }
 
+  const days = Number(request.nextUrl.searchParams.get("days") ?? 45);
+  if (!Number.isInteger(days) || days < 7 || days > 365) {
+    return NextResponse.json({ error: "'days' must be a whole number from 7 to 365" }, { status: 400 });
+  }
+
   try {
-    const data = await fetchAWSTopServices(date, TOP_SERVICES_COUNT);
+    const data = await fetchAWSTopServices(date, days, TOP_SERVICES_COUNT);
     return NextResponse.json({ data, selectedDate: date, lastUpdated: new Date().toISOString() });
   } catch (error) {
     console.error("AWS top services error:", error);

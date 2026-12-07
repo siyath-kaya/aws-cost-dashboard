@@ -11,8 +11,17 @@ import {
   saveGaugeSettings,
   useGaugeSettings,
 } from "@/lib/gaugeSettings"
+import {
+  DEFAULT_HISTORY_DAYS,
+  MAX_HISTORY_DAYS,
+  MIN_HISTORY_DAYS,
+  isValidHistoryDays,
+  resetHistoryDays,
+  saveHistoryDays,
+  useHistoryDays,
+} from "@/lib/historySettings"
 
-type Field = "infraLow" | "infraHigh" | "bedrockLow" | "bedrockHigh"
+type Field = "infraLow" | "infraHigh" | "bedrockLow" | "bedrockHigh" | "historyDays"
 
 const GROUPS = [
   { title: "Infra cost gauge", low: "infraLow" as Field, high: "infraHigh" as Field },
@@ -21,6 +30,7 @@ const GROUPS = [
 
 export default function SettingsPage() {
   const saved = useGaugeSettings()
+  const savedDays = useHistoryDays()
   // Only what the user has typed; everything else shows the saved value.
   const [draft, setDraft] = useState<Partial<Record<Field, string>>>({})
   const [message, setMessage] = useState<string | null>(null)
@@ -30,6 +40,7 @@ export default function SettingsPage() {
     infraHigh: String(saved.infra.high),
     bedrockLow: String(saved.bedrock.low),
     bedrockHigh: String(saved.bedrock.high),
+    historyDays: String(savedDays),
   }
   const text = (f: Field) => draft[f] ?? current[f]
   const num = (f: Field) => (text(f).trim() === "" ? NaN : Number(text(f)))
@@ -45,6 +56,10 @@ export default function SettingsPage() {
     }
   }
 
+  if (!isValidHistoryDays(num("historyDays"))) {
+    errors.push(`Service trend: enter a whole number of days from ${MIN_HISTORY_DAYS} to ${MAX_HISTORY_DAYS}.`)
+  }
+
   const dirty = Object.keys(draft).length > 0
 
   const onChange = (f: Field, v: string) => {
@@ -58,14 +73,16 @@ export default function SettingsPage() {
       infra: { low: num("infraLow"), high: num("infraHigh") },
       bedrock: { low: num("bedrockLow"), high: num("bedrockHigh") },
     })
+    saveHistoryDays(num("historyDays"))
     setDraft({})
     setMessage("Settings saved.")
   }
 
   const onReset = () => {
     resetGaugeSettings()
+    resetHistoryDays()
     setDraft({})
-    setMessage("Limits reset to defaults.")
+    setMessage("Settings reset to defaults.")
   }
 
   return (
@@ -74,7 +91,7 @@ export default function SettingsPage() {
         <div>
           <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
           <p className="text-muted-foreground mt-1">
-            Daily cost limits for the gauges on the Infra Costs page. Each gauge runs from $0 to the
+            Daily cost limits for the gauges and the sparkline history on the Infra Costs page. Each gauge runs from $0 to the
             higher limit + {Math.round((GAUGE_MAX_FACTOR - 1) * 100)}%.
           </p>
         </div>
@@ -105,6 +122,21 @@ export default function SettingsPage() {
           </Card>
         ))}
 
+        <Card>
+          <CardHeader>
+            <CardTitle>Service trend</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <label className="space-y-1.5 text-sm font-medium sm:max-w-xs block">
+              <span>History shown on service cards (days)</span>
+              <Input type="number" min={MIN_HISTORY_DAYS} max={MAX_HISTORY_DAYS} step={1} inputMode="numeric" value={text("historyDays")} onChange={(e) => onChange("historyDays", e.target.value)} />
+              <span className="block text-xs font-normal text-muted-foreground">
+                Days ending on the selected date, {MIN_HISTORY_DAYS}-{MAX_HISTORY_DAYS} (default {DEFAULT_HISTORY_DAYS}).
+              </span>
+            </label>
+          </CardContent>
+        </Card>
+
         {dirty && errors.length > 0 && (
           <div className="rounded-md bg-destructive/10 border border-destructive/20 p-4 text-sm text-destructive space-y-1">
             {errors.map((e) => (
@@ -121,7 +153,7 @@ export default function SettingsPage() {
             {DEFAULT_SETTINGS.bedrock.low}/{DEFAULT_SETTINGS.bedrock.high})
           </Button>
         </div>
-        <p className="text-xs text-muted-foreground">Limits are stored in this browser.</p>
+        <p className="text-xs text-muted-foreground">Settings are stored in this browser.</p>
       </div>
     </div>
   )

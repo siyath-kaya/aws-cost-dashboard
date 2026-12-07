@@ -4,7 +4,7 @@ A Next.js dashboard for monitoring daily AWS spend, with light and dark themes. 
 
 - **Infra Costs** (home): for a chosen billing day, a summary table for infra (total AWS minus Bedrock) and Bedrock: previous day, selected day, 7-day average and projected month. Below it are:
   - two gauges comparing the day's cost to configurable limits;
-  - cards for the 15 highest-cost services, each with a 45-day trend line (click a card to enlarge it);
+  - cards for the 15 highest-cost services, each with a daily trend line (45 days by default, adjustable in Settings) (click a card to enlarge it);
   - a bar chart of each service's month-to-date cost against its 4-month average.
 
   A **Create a report** button exports all of this, plus Bedrock usage per user, as a PDF.
