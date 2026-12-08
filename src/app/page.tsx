@@ -16,6 +16,7 @@ import { BillingTable } from "@/components/BillingTable"
 import { useDashboard } from "@/components/DashboardProvider"
 import { MONTHLY_HISTORY_MONTHS, TOP_SERVICES_COUNT } from "@/lib/types"
 import { createReportPdf } from "@/lib/report"
+import type { Insights } from "@/lib/insights"
 import type { BedrockUsage } from "@/lib/types"
 
 export default function Dashboard() {
@@ -51,8 +52,14 @@ export default function Dashboard() {
         bedrockError = `Bedrock usage could not be loaded (${err instanceof Error ? err.message : "unknown error"}).`
       }
     }
+    // Findings Claude recorded through the MCP server. Optional: no file, or a failed request, just means no insights section.
+    let insights: Insights | null = null
     try {
-      await createReportPdf({ date: dateStr, billing: data, topServices, monthly, gauges, bedrockUsage: usage, bedrockError })
+      const res = await fetch("/api/insights")
+      if (res.ok) insights = (await res.json()).data
+    } catch {}
+    try {
+      await createReportPdf({ date: dateStr, billing: data, topServices, monthly, insights, gauges, bedrockUsage: usage, bedrockError })
     } catch (err) {
       console.error(err)
       setReportError("Failed to create the report")

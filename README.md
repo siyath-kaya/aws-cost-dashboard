@@ -13,6 +13,70 @@ A Next.js dashboard for monitoring daily AWS spend, with light and dark themes. 
 
 Data loaded on a page stays cached while you move between pages until you refresh it.
 
+## MCP server (Claude integration)
+
+`scripts/mcp/` is a read-only [MCP](https://modelcontextprotocol.io) server that lets Claude (Claude Code or the Claude desktop app) query this dashboard's AWS cost data, look for savings, and write findings into the PDF report. The dashboard never calls Claude and needs no Anthropic API key: Claude connects to the dashboard, using your own Claude subscription.
+
+**Tools**
+
+| Area | Tools |
+|---|---|
+| Costs | `get_cost_summary`, `get_cost_breakdown`, `get_cost_trend`, `get_top_movers`, `get_dashboard_snapshot` (the exact figures on the Infra Costs page, for checking numbers against the UI) |
+| Bedrock | `get_bedrock_usage` (cost by model / usage type / region, input vs output vs cache cost, top users) |
+| Optimization | `get_rightsizing_recommendations`, `get_savings_plan_coverage`, `get_savings_plan_recommendations`, `get_reservation_coverage`, `get_cost_anomalies` |
+| Report | `add_finding`, `list_findings`, `update_finding`, `remove_finding`, `set_executive_summary`, `generate_report`, `clear_findings` |
+
+Date arguments are `YYYY-MM-DD` and **`end` is exclusive**; leave both out for the last full month. Responses are summaries (rounded USD, capped lists), and Cost Explorer responses are cached while the server runs.
+
+**Setup**
+
+1. `npm install` (in the same environment Claude Code runs in, e.g. WSL if you use it there).
+2. AWS credentials come from `.env.local`, loaded exactly as `next dev` does. No separate configuration.
+3. Claude Code picks up the project's `.mcp.json` automatically (approve it when prompted). Or add it by hand:
+   ```bash
+   claude mcp add aws-cost-dashboard -- npx tsx scripts/mcp/server.ts
+   ```
+   For the Claude desktop app, add to `claude_desktop_config.json` (use absolute paths):
+   ```json
+   {
+     "mcpServers": {
+       "aws-cost-dashboard": {
+         "command": "npx",
+         "args": ["tsx", "/absolute/path/to/aws-cost-dashboard/scripts/mcp/server.ts"]
+       }
+     }
+   }
+   ```
+4. Try it with the inspector: `npx @modelcontextprotocol/inspector npx tsx scripts/mcp/server.ts`.
+
+**Running a review.** In Claude Code run `/cost-review` (optionally `/cost-review 2026-11-01 2026-12-01`). Claude gathers the data, records findings, and calls `generate_report`. Then click **Create a report** on the dashboard: the PDF gets a "Cost Optimization Insights" section (executive summary, estimated savings, findings table and a block per finding). Findings are stored in `.mcp-data/findings.json` and a Markdown copy is written to `reports/` (both gitignored). With no findings the report is unchanged.
+
+**IAM policy (read-only)**
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Action": [
+      "ce:GetCostAndUsage",
+      "ce:GetCostForecast",
+      "ce:GetDimensionValues",
+      "ce:GetRightsizingRecommendation",
+      "ce:GetSavingsPlansCoverage",
+      "ce:GetSavingsPlansPurchaseRecommendation",
+      "ce:GetReservationCoverage",
+      "ce:GetAnomalies"
+    ],
+    "Resource": "*"
+  }]
+}
+```
+
+`get_bedrock_usage` per-user data also needs the CloudWatch Logs, S3 and IAM read access the Bedrock Usage page already uses; without it the tool still returns the Cost Explorer figures and says the user data is unavailable.
+
+**Cost.** Cost Explorer charges about $0.01 per API request. Each tool makes a handful of requests; repeated identical calls are served from the cache. `npm run test` runs the unit tests (no AWS calls).
+
 ## Getting Started
 
 First, run the development server:

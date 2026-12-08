@@ -21,3 +21,7 @@ npm-debug.log*
 .DS_Store
 Thumbs.db
 .idea/
+
+# MCP server: findings store and generated review files
+/.mcp-data/
+/reports/

@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "aws-cost-dashboard": {
+      "command": "npx",
+      "args": ["tsx", "scripts/mcp/server.ts"],
+      "env": {
+        "DASHBOARD_URL": "http://localhost:3000"
+      }
+    }
+  }
+}

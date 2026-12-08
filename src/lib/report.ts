@@ -1,4 +1,5 @@
 import { GaugeSettings, GaugeLimits, gaugeMax } from "./gaugeSettings";
+import { Insights, bySavingsDesc, totalSavings } from "./insights";
 import { BedrockUsage, MONTHLY_HISTORY_MONTHS, MonthlyComparison, PlatformBilling, ServiceCost } from "./types";
 
 export interface ReportInput {
@@ -6,6 +7,7 @@ export interface ReportInput {
   billing: PlatformBilling[];
   topServices: ServiceCost[];
   monthly: MonthlyComparison | null;
+  insights?: Insights | null; // findings recorded by Claude via the MCP server; the section is skipped when empty
   gauges: GaugeSettings;
   bedrockUsage: BedrockUsage | null;
   bedrockError?: string;
@@ -32,6 +34,17 @@ const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" 
 const num = new Intl.NumberFormat("en-US");
 
 const PAGE_MARGIN = 40;
+
+// jsPDF's built-in Helvetica only has Latin-1; map common typographic characters so AI-written text doesn't turn into garbage.
+const pdfSafe = (s: string) =>
+  s
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/[\u2013\u2014]/g, "-")
+    .replace(/\u2026/g, "...")
+    .replace(/\u2192/g, "->")
+    .replace(/\u2022/g, "-")
+    .replace(/[^\x00-\xFF]/g, "?");
 const MONTH_NAMES = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 
 // Totals-row cells: first (label) column left-aligned, the rest right-aligned like the numbers above.
@@ -353,6 +366,95 @@ export async function createReportPdf(input: ReportInput): Promise<void> {
       columnStyles: Object.fromEntries([2, 3, 4, 5, 6, 7].map((c) => [c, { halign: "right" as const }])),
     });
     y = lastTableY() + 10;
+  }
+
+  // ── Cost Optimization Insights (written by Claude through the MCP server) ──────
+  const insights = input.insights;
+  if (insights && insights.findings.length > 0) {
+    const findings = [...insights.findings].sort(bySavingsDesc);
+    const monthly = totalSavings(findings);
+    const LINE = 12;
+
+    // Paragraph that flows across pages; returns nothing, advances y.
+    const paragraph = (s: string, x: number, width: number, opts: { size?: number; bold?: boolean; color?: RGB } = {}) => {
+      const size = opts.size ?? 9;
+      doc.setFont("helvetica", opts.bold ? "bold" : "normal");
+      doc.setFontSize(size);
+      for (const line of doc.splitTextToSize(pdfSafe(s), width) as string[]) {
+        ensure(LINE);
+        text(line, x, y + size, { size, bold: opts.bold, color: opts.color });
+        y += LINE;
+      }
+    };
+
+    doc.addPage();
+    y = PAGE_MARGIN;
+    heading("Cost Optimization Insights");
+    if (insights.period) {
+      text(`Period reviewed: ${insights.period.start} to ${insights.period.end} (end exclusive)`, PAGE_MARGIN, y + 8, { size: 8, color: MUTED });
+      y += 16;
+    }
+    if (insights.executiveSummary) {
+      paragraph(insights.executiveSummary, PAGE_MARGIN, contentW, { size: 10 });
+      y += 8;
+    }
+
+    // Headline stat
+    ensure(64);
+    doc.setFillColor(241, 245, 249);
+    doc.roundedRect(PAGE_MARGIN, y, contentW, 54, 4, 4, "F");
+    text("ESTIMATED SAVINGS", PAGE_MARGIN + 14, y + 17, { size: 8, bold: true, color: MUTED });
+    text(`${usd.format(monthly)} / month`, PAGE_MARGIN + 14, y + 40, { size: 20, bold: true, color: EMERALD });
+    text(`about ${usd.format(monthly * 12)} / year`, pageW - PAGE_MARGIN - 14, y + 40, { size: 12, bold: true, color: INK, align: "right" });
+    text("estimated; unquantified findings are not counted", pageW - PAGE_MARGIN - 14, y + 17, { size: 7.5, color: MUTED, align: "right" });
+    y += 70;
+
+    // Findings table
+    autoTable(doc, {
+      startY: y,
+      margin: { left: PAGE_MARGIN, right: PAGE_MARGIN },
+      head: [["#", "Finding", "Category", "Est. savings / mo", "Confidence", "Effort"]],
+      body: findings.map((f, i) => [
+        String(i + 1),
+        pdfSafe(f.title),
+        f.category.replace("_", " "),
+        f.estMonthlySavingsUsd === null ? "not quantified" : usd.format(f.estMonthlySavingsUsd),
+        f.confidence,
+        f.effort,
+      ]),
+      styles: { fontSize: 8, cellPadding: 4 },
+      headStyles: { fillColor: INK },
+      columnStyles: { 0: { cellWidth: 20 }, 3: { halign: "right" } },
+    });
+    y = lastTableY() + 22;
+
+    // One block per finding
+    findings.forEach((f, i) => {
+      ensure(70);
+      doc.setDrawColor(...RULE);
+      doc.line(PAGE_MARGIN, y, pageW - PAGE_MARGIN, y);
+      y += 8;
+      paragraph(`${i + 1}. ${f.title}`, PAGE_MARGIN, contentW, { size: 11, bold: true });
+      paragraph(
+        `${f.category.replace("_", " ")}  |  ${f.estMonthlySavingsUsd === null ? "savings not quantified" : `${usd.format(f.estMonthlySavingsUsd)}/month`}  |  confidence ${f.confidence}  |  effort ${f.effort}  |  risk ${f.risk}`,
+        PAGE_MARGIN, contentW, { size: 8, color: MUTED },
+      );
+      y += 3;
+      paragraph(f.summary, PAGE_MARGIN, contentW);
+      y += 3;
+      paragraph(`Evidence: ${f.evidence}`, PAGE_MARGIN, contentW, { size: 8.5, color: MUTED });
+      y += 3;
+      f.actionSteps.forEach((step, k) => paragraph(`${k + 1}. ${step}`, PAGE_MARGIN + 10, contentW - 10));
+      if (f.affectedResources?.length) {
+        y += 3;
+        paragraph(`Affected resources: ${f.affectedResources.join(", ")}`, PAGE_MARGIN, contentW, { size: 8, color: MUTED });
+      }
+      y += 10;
+    });
+
+    ensure(20);
+    text("Insights generated with AI assistance from Cost Explorer data. Verify before acting.", PAGE_MARGIN, y + 8, { size: 8, color: MUTED });
+    y += 20;
   }
 
   // ── Footer page numbers ─────────────────────────────────────────────────────
