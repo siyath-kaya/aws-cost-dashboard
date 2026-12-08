@@ -21,6 +21,9 @@ export function readInsights(): Insights {
   }
 }
 
+// Empties the store: findings, summary and period. Used by the dashboard button and the MCP clear_findings tool.
+export const clearInsights = (): Insights => writeInsights({ ...EMPTY_INSIGHTS, findings: [] });
+
 export function writeInsights(insights: Insights): Insights {
   const next = { ...insights, updatedAt: new Date().toISOString() };
   fs.mkdirSync(dataDir(), { recursive: true });

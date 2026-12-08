@@ -3,7 +3,7 @@ import path from "node:path";
 import { randomUUID } from "node:crypto";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
-import { readInsights, writeInsights } from "../../../src/lib/findingsStore";
+import { clearInsights, readInsights, writeInsights } from "../../../src/lib/findingsStore";
 import { EXECUTIVE_SUMMARY_MAX_WORDS, Finding, FindingInput, bySavingsDesc, findingInputSchema, findingShape, totalSavings } from "../../../src/lib/insights";
 import { insightsToMarkdown } from "../lib/markdown";
 import { resolvePeriod } from "../lib/period";
@@ -141,7 +141,7 @@ export function registerReportTools(server: McpServer) {
     { title: "Clear findings", description: "Delete all stored findings, the executive summary and the period. Call at the start of a new analysis.", inputSchema: {}, readOnly: false, destructive: true },
     async () => {
       const n = readInsights().findings.length;
-      writeInsights({ executiveSummary: null, findings: [], period: null, includeInReport: true, updatedAt: null });
+      clearInsights();
       return ok(`Cleared ${n} finding(s).`);
     },
   );
