@@ -4,6 +4,7 @@ import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { PodMonitorSettings } from "@/components/PodMonitorSettings"
 import {
   DEFAULT_SETTINGS,
   GAUGE_MAX_FACTOR,
@@ -154,6 +155,8 @@ export default function SettingsPage() {
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">Settings are stored in this browser.</p>
+
+        <PodMonitorSettings />
       </div>
     </div>
   )

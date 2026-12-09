@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Noto_Sans, Ubuntu_Mono } from "next/font/google";
+import Script from "next/script";
 import { DashboardProvider } from "@/components/DashboardProvider";
 import { Sidebar } from "@/components/Sidebar";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -39,10 +40,10 @@ export default function RootLayout({
       suppressHydrationWarning
       className={`${notoSans.variable} ${ubuntuMono.variable} h-full antialiased`}
     >
-      <head>
-        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
-      </head>
       <body className="min-h-full">
+        {/* A plain <script> in a component triggers a React 19 warning; next/script's beforeInteractive
+            puts this in the server HTML so the theme is set before first paint. */}
+        <Script id="theme-init" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: themeScript }} />
         <TooltipProvider>
           <div className="flex min-h-screen flex-col md:flex-row">
             <Sidebar />

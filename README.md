@@ -1,17 +1,32 @@
 # AWS Cost Analysis Dashboard
 
-A Next.js dashboard for monitoring daily AWS spend, with light and dark themes. It reads from AWS Cost Explorer, CloudWatch Logs and S3, and has three pages:
+A Next.js dashboard for monitoring daily AWS spend, with light and dark themes. It reads from AWS Cost Explorer, CloudWatch Logs and S3, and has four pages:
 
-- **Infra Costs** (home): for a chosen billing day, a summary table for infra (total AWS minus Bedrock) and Bedrock: previous day, selected day, 7-day average and projected month. Below it are:
+- **Dashboard** (`/`, home): radial gauges for the day's infra and Bedrock cost, and a **Pod status** card showing whether the Kubernetes pods you chose are up (see below).
+- **Infra Costs** (`/infra`): for a chosen billing day, a summary table for infra (total AWS minus Bedrock) and Bedrock: previous day, selected day, 7-day average and projected month. Below it are:
   - two gauges comparing the day's cost to configurable limits;
   - cards for the 15 highest-cost services, each with a daily trend line (45 days by default, adjustable in Settings) (click a card to enlarge it);
   - a bar chart of each service's month-to-date cost against its 4-month average.
 
   A **Create a report** button exports all of this, plus Bedrock usage per user, as a PDF.
 - **Bedrock Usage**: Amazon Bedrock usage per user (calls, tokens, cost) for a date range, with costs calibrated to Cost Explorer actuals.
-- **Settings**: the lower and higher daily cost limits used by the gauges, saved in the browser.
+- **Settings**: the lower and higher daily cost limits used by the gauges, the sparkline history length, and the list of Kubernetes pods to monitor, all saved in the browser.
 
 Data loaded on a page stays cached while you move between pages until you refresh it.
+
+## Kubernetes pod monitors
+
+On **Settings**, add resources one at a time with a kubeconfig **context**, a **namespace** and a **label selector** (plus an optional display name). The Dashboard's **Pod status** card then runs, for each one, using the kubeconfig on the machine running the dashboard:
+
+```bash
+kubectl get pods -n <namespace> --context <context> -l <label>
+```
+
+- `No resources found in <namespace> namespace` means the resource is **Down**.
+- Otherwise each pod's status and age are shown. **Up** means every pod is `Running` and fully ready; anything else (CrashLoopBackOff, Pending, 0/1 ready) is **Degraded**. If kubectl itself fails (unknown context, unreachable cluster, not installed) the card shows **Unavailable** with kubectl's message.
+- It refreshes every minute and has a refresh button. The context field suggests the contexts found in your kubeconfig.
+
+`kubectl` must be on the PATH of the machine running `npm run dev`, and its kubeconfig (`KUBECONFIG` or `~/.kube/config`) must have the contexts you use. For EKS this also needs the AWS CLI and credentials available to that process. Only the two read-only commands `get pods` and `config get-contexts` are ever run, with arguments validated and passed without a shell; the API refuses cross-origin requests. Run the dashboard only on a machine you trust (not a shared or public host), since it uses your cluster credentials.
 
 ## MCP server (Claude integration)
 
