@@ -2,13 +2,13 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Cloud, Settings, Brain, Server } from "lucide-react"
+import { Cloud, Settings, BrainCircuit, Server } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ThemeToggle } from "@/components/ThemeToggle"
 
 const links = [
   { href: "/", label: "Infra Costs", icon: Server },
-  { href: "/bedrock", label: "Bedrock Usage", icon: Brain },
+  { href: "/bedrock", label: "Bedrock Usage", icon: BrainCircuit },
   { href: "/settings", label: "Settings", icon: Settings },
 ]
 
