@@ -38,7 +38,7 @@
   --card-foreground: var(--color-zinc-50);
   --popover: var(--color-zinc-900);
   --popover-foreground: var(--color-zinc-50);
-  --primary: var(--color-sky-500);
+  --primary: var(--color-blue-500);
   --primary-foreground: var(--color-white);
   --secondary: var(--color-zinc-800);
   --secondary-foreground: var(--color-zinc-50);
@@ -93,4 +93,41 @@ body {
   background-color: var(--background);
   color: var(--foreground);
   font-family: var(--font-sans), system-ui, sans-serif;
+}
+
+/* Dark mode only: soft colour glows (sky, emerald, amber, red) drifting over the dark background.
+   Kept low-alpha so the page stays dark and text contrast is unchanged; fixed so it doesn't stretch
+   or scroll with long pages. */
+.dark body {
+  background-image:
+    radial-gradient(60rem 40rem at 0% 0%, color-mix(in oklab, var(--color-sky-500) 16%, transparent), transparent 70%),
+    radial-gradient(55rem 40rem at 100% 8%, color-mix(in oklab, var(--color-emerald-500) 12%, transparent), transparent 70%),
+    radial-gradient(60rem 45rem at 100% 100%, color-mix(in oklab, var(--color-amber-500) 12%, transparent), transparent 70%),
+    radial-gradient(55rem 40rem at 0% 100%, color-mix(in oklab, var(--color-red-500) 12%, transparent), transparent 70%);
+  background-attachment: fixed;
+}
+
+/* Film-grain overlay across the whole page. Fractal noise rendered as a tiling SVG, blended with
+   `overlay` so mid-grey is neutral and the grain lightens/darkens whatever is underneath. It sits
+   above everything but ignores the pointer, so nothing underneath becomes unclickable. */
+body::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n' x='0' y='0' width='100%' height='100%'><feTurbulence type='fractalNoise' baseFrequency='0.85' numOctaves='2' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  background-size: 220px 220px;
+  mix-blend-mode: overlay;
+  opacity: 0.4;
+}
+
+.dark body::after {
+  opacity: 0.3;
+}
+
+@media print {
+  body::after {
+    display: none;
+  }
 }
