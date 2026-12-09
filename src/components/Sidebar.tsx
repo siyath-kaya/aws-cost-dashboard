@@ -2,13 +2,13 @@
 
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Cloud, Settings, Sparkles, Server } from "lucide-react"
+import { Cloud, Settings, Brain, Server } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ThemeToggle } from "@/components/ThemeToggle"
 
 const links = [
   { href: "/", label: "Infra Costs", icon: Server },
-  { href: "/bedrock", label: "Bedrock Usage", icon: Sparkles },
+  { href: "/bedrock", label: "Bedrock Usage", icon: Brain },
   { href: "/settings", label: "Settings", icon: Settings },
 ]
 
@@ -19,7 +19,7 @@ export function Sidebar() {
     <aside className="flex shrink-0 flex-col border-b bg-card md:sticky md:top-0 md:h-screen md:w-60 md:border-b-0 md:border-r">
       <div className="flex items-center gap-2 px-4 py-4 md:py-6">
         <Cloud className="h-6 w-6 text-sky-600" />
-        <span className="font-semibold tracking-tight">Cloud Billing</span>
+        <span className="font-semibold tracking-tight">AWS Cost Analyzer</span>
         <div className="ml-auto md:hidden">
           <ThemeToggle />
         </div>
