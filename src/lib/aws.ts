@@ -63,12 +63,17 @@ async function getCostAndUsage(
   return total;
 }
 
-async function getCostForecast(
+// Forecast for the calendar month, or null when there isn't one (the month has already ended, or Cost
+// Explorer can't forecast, e.g. too little history). With MONTHLY granularity Cost Explorer returns the
+// WHOLE month's bucket: month-to-date actuals plus the projected remaining days (checked against
+// GetCostAndUsage + a DAILY forecast), so this value must not have the actuals added to it.
+// `startDate` has to be today or later; earlier is a ValidationException.
+async function getMonthForecast(
   startDate: string,
   endDate: string,
   filter?: Record<string, unknown>
-): Promise<number> {
-  if (startDate >= endDate) return 0;
+): Promise<number | null> {
+  if (startDate >= endDate) return null;
   const command = new GetCostForecastCommand({
     TimePeriod: { Start: startDate, End: endDate },
     Metric: "UNBLENDED_COST",
@@ -78,9 +83,10 @@ async function getCostForecast(
 
   try {
     const response = await costExplorer.send(command);
-    return response.Total?.Amount ? parseFloat(response.Total.Amount) : 0;
-  } catch {
-    return 0;
+    return response.Total?.Amount ? parseFloat(response.Total.Amount) : null;
+  } catch (err) {
+    console.error(`GetCostForecast ${startDate}..${endDate} failed:`, err instanceof Error ? `${err.name}: ${err.message}` : err);
+    return null;
   }
 }
 
@@ -146,6 +152,14 @@ export async function fetchAWSBilling(selectedDate: string): Promise<PlatformBil
     new Date(Date.UTC(selected.getUTCFullYear(), selected.getUTCMonth() + 1, 1))
   );
 
+  // Cost Explorer only forecasts from today onwards (an earlier Start is a ValidationException), but the
+  // selected billing day is usually in the past, so the forecast request starts at today. Its monthly
+  // total already covers the whole month. Actuals are only the fallback: for a month that has ended, or
+  // when no forecast is available.
+  const todayStr = formatDate(new Date());
+  const forecastStartStr = todayStr > selectedDateStr ? todayStr : selectedDateStr;
+  const monthActualsEndStr = forecastStartStr < nextMonthStartStr ? forecastStartStr : nextMonthStartStr;
+
   const bedrockServices = await getBedrockServices(
     formatDate(addDays(selected, -90)),
     nextDayStr
@@ -170,20 +184,24 @@ export async function fetchAWSBilling(selectedDate: string): Promise<PlatformBil
     getCostAndUsage(previousDayStr, selectedDateStr),
     getCostAndUsage(selectedDateStr, nextDayStr),
     getCostAndUsage(sevenDaysAgoStr, selectedDateStr),
-    getCostAndUsage(monthStartStr, selectedDateStr),
-    getCostForecast(selectedDateStr, nextMonthStartStr),
+    getCostAndUsage(monthStartStr, monthActualsEndStr),
+    getMonthForecast(forecastStartStr, nextMonthStartStr),
     getCostAndUsage(previousDayStr, selectedDateStr, bedrockFilter),
     getCostAndUsage(selectedDateStr, nextDayStr, bedrockFilter),
     getCostAndUsage(sevenDaysAgoStr, selectedDateStr, bedrockFilter),
-    getCostAndUsage(monthStartStr, selectedDateStr, bedrockFilter),
-    getCostForecast(selectedDateStr, nextMonthStartStr, bedrockFilter),
+    getCostAndUsage(monthStartStr, monthActualsEndStr, bedrockFilter),
+    getMonthForecast(forecastStartStr, nextMonthStartStr, bedrockFilter),
   ]);
+
+  // Month column: AWS's forecast total as-is when there is one, otherwise the actuals.
+  const haveForecast = totalForecast !== null;
+  const totalMonth = haveForecast ? totalForecast : totalCurrentMonthActuals;
+  const bedrockMonth = haveForecast && bedrockForecast !== null ? bedrockForecast : bedrockCurrentMonthActuals;
 
   const infraPrevDay = totalPrevDay - bedrockPrevDay;
   const infraSelectedDay = totalSelectedDay - bedrockSelectedDay;
   const infra7Days = total7Days - bedrock7Days;
-  const infraCurrentMonthActuals = totalCurrentMonthActuals - bedrockCurrentMonthActuals;
-  const infraForecast = totalForecast - bedrockForecast;
+  const infraMonth = totalMonth - bedrockMonth;
 
   const infraAvgDaily = infra7Days / 7;
   const bedrockAvgDaily = bedrock7Days / 7;
@@ -194,7 +212,7 @@ export async function fetchAWSBilling(selectedDate: string): Promise<PlatformBil
       previousDayCost: infraPrevDay,
       billingDayCost: infraSelectedDay,
       avgDailyCost7Days: infraAvgDaily,
-      currentMonthCost: infraCurrentMonthActuals + infraForecast,
+      currentMonthCost: infraMonth,
       currency: "USD",
     },
     {
@@ -202,7 +220,7 @@ export async function fetchAWSBilling(selectedDate: string): Promise<PlatformBil
       previousDayCost: bedrockPrevDay,
       billingDayCost: bedrockSelectedDay,
       avgDailyCost7Days: bedrockAvgDaily,
-      currentMonthCost: bedrockCurrentMonthActuals + bedrockForecast,
+      currentMonthCost: bedrockMonth,
       currency: "USD",
     },
   ];
