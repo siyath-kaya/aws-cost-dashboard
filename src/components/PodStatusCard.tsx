@@ -117,7 +117,7 @@ function MonitorTile({ monitor, result }: { monitor: PodMonitor; result?: Monito
 }
 
 // Pod status for every resource added on the Settings page, refreshed every minute.
-export function PodStatusCard() {
+export function PodStatusCard({ className }: { className?: string }) {
   const monitors = usePodMonitors()
   const [results, setResults] = useState<Record<string, MonitorResult>>({})
   const [error, setError] = useState<string | null>(null)
@@ -157,7 +157,7 @@ export function PodStatusCard() {
   const checkedAt = Object.values(results).map((r) => r.checkedAt).sort().at(-1)
 
   return (
-    <Card className="md:col-span-1 lg:col-span-3">
+    <Card className={className}>
       <CardHeader className="flex flex-row items-start justify-between gap-2">
         <div>
           <CardTitle>Pod status</CardTitle>
@@ -171,7 +171,7 @@ export function PodStatusCard() {
           </Button>
         )}
       </CardHeader>
-      <CardContent className="min-h-40">
+      <CardContent>
         {monitors.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">
             No pods are being monitored. Add a namespace, context and label in{" "}

@@ -6,13 +6,15 @@ import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { RadialGauge } from "@/components/RadialGauge"
 import { PodStatusCard } from "@/components/PodStatusCard"
+import { MonthTrendChart, MonthTrendChartSkeleton } from "@/components/MonthTrendChart"
 import { useDashboard } from "@/components/DashboardProvider"
-import { useGaugeSettings } from "@/lib/gaugeSettings"
+import { dailyLimits, monthlyLimit, useGaugeSettings } from "@/lib/gaugeSettings"
 
 export default function DashboardPage() {
   const { infra, loadInfra } = useDashboard()
-  const { date, data, isLoading, error } = infra
+  const { date, data, monthTrend, isLoading, error } = infra
   const gauges = useGaugeSettings()
+  const billingDate = format(date, "yyyy-MM-dd")
 
   // Same cached data as the Infra Costs page: fetched on first visit, reused afterwards.
   useEffect(() => {
@@ -37,8 +39,8 @@ export default function DashboardPage() {
           <Card>
             <CardContent className="space-y-6 px-5 py-4">
               {[
-                { label: "Infra cost", platform: "AWS Infra", limits: gauges.infra },
-                { label: "Bedrock cost", platform: "AWS Bedrock", limits: gauges.bedrock },
+                { label: "Infra cost", platform: "AWS Infra", limits: dailyLimits(gauges, "infra", billingDate) },
+                { label: "Bedrock cost", platform: "AWS Bedrock", limits: dailyLimits(gauges, "bedrock", billingDate) },
               ].map((g, i) => (
                 <div key={g.platform} className={i > 0 ? "border-t pt-6" : undefined}>
                   {isLoading ? (
@@ -54,7 +56,22 @@ export default function DashboardPage() {
             </CardContent>
           </Card>
 
-          <PodStatusCard />
+          {/* The pod card and the chart share the height of the gauge card, so the pod card is about half
+              of what it was and the chart sits below it. */}
+          <div className="flex flex-col gap-6 md:col-span-1 lg:col-span-3">
+            <PodStatusCard className="flex-1" />
+            <Card className="flex-1">
+              <CardContent className="flex min-h-[250px] flex-1 flex-col">
+                {isLoading ? (
+                  <MonthTrendChartSkeleton />
+                ) : monthTrend.length === 0 ? (
+                  <p className="py-16 text-center text-sm text-muted-foreground">The month&apos;s daily costs could not be loaded.</p>
+                ) : (
+                  <MonthTrendChart days={monthTrend} selectedDate={billingDate} limit={monthlyLimit(gauges, "infra")} />
+                )}
+              </CardContent>
+            </Card>
+          </div>
         </div>
       </div>
     </div>

@@ -10,7 +10,7 @@ A Next.js dashboard for monitoring daily AWS spend, with light and dark themes. 
 
   A **Create a report** button exports all of this, plus Bedrock usage per user, as a PDF.
 - **Bedrock Usage**: Amazon Bedrock usage per user (calls, tokens, cost) for a date range, with costs calibrated to Cost Explorer actuals.
-- **Settings**: the lower and higher daily cost limits used by the gauges, the sparkline history length, and the list of Kubernetes pods to monitor, all saved in the browser.
+- **Settings**: the lower and higher cost limits used by the gauges, entered either per day or per month (monthly limits are divided by the number of days in the billed month), the sparkline history length, and the list of Kubernetes pods to monitor, all saved in the browser.
 
 Data loaded on a page stays cached while you move between pages until you refresh it.
 

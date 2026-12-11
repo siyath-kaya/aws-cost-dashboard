@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { DatePicker } from "@/components/DatePicker"
 import { LinearGauge } from "@/components/LinearGauge"
-import { useGaugeSettings } from "@/lib/gaugeSettings"
+import { dailyLimits, useGaugeSettings } from "@/lib/gaugeSettings"
 import { Skeleton } from "@/components/ui/skeleton"
 import { TopServicesCards } from "@/components/TopServicesCards"
 import { InsightsCard } from "@/components/InsightsCard"
@@ -128,8 +128,8 @@ export default function Dashboard() {
                 </>
               ) : (
                 <>
-                  <LinearGauge label="Infra cost" value={dayCost("AWS Infra")} limits={gauges.infra} />
-                  <LinearGauge label="Bedrock cost" value={dayCost("AWS Bedrock")} limits={gauges.bedrock} />
+                  <LinearGauge label="Infra cost" value={dayCost("AWS Infra")} limits={dailyLimits(gauges, "infra", format(selectedDate, "yyyy-MM-dd"))} />
+                  <LinearGauge label="Bedrock cost" value={dayCost("AWS Bedrock")} limits={dailyLimits(gauges, "bedrock", format(selectedDate, "yyyy-MM-dd"))} />
                 </>
               )}
             </div>

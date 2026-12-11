@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react"
 import { format, subDays } from "date-fns"
 import { getHistoryDays } from "@/lib/historySettings"
-import { BedrockUsage, MonthlyComparison, PlatformBilling, ServiceCost } from "@/lib/types"
+import { BedrockUsage, DailyCost, MonthlyComparison, PlatformBilling, ServiceCost } from "@/lib/types"
 
 // Lives in the root layout, so it survives client-side page changes. Whatever was
 // last fetched stays here until the user asks for a refresh (or changes the date).
@@ -17,6 +17,7 @@ interface InfraState {
   data: PlatformBilling[]
   topServices: ServiceCost[]
   monthly: MonthlyComparison | null
+  monthTrend: DailyCost[] // daily infra cost, 1st of the month through the selected day
   loadedDate: string | null // date the cached data belongs to
   loadedDays: number | null // sparkline history length the cached services were fetched with
   lastUpdated: string
@@ -61,6 +62,12 @@ async function fetchMonthly(date: string): Promise<MonthlyComparison> {
   return (await res.json()).data
 }
 
+async function fetchMonthTrend(date: string): Promise<DailyCost[]> {
+  const res = await fetch(`${API_BASE}/aws/month-trend?date=${date}`)
+  if (!res.ok) throw new Error("Failed to fetch the month's daily costs")
+  return (await res.json()).data
+}
+
 async function fetchBedrockUsage(from: string, to: string): Promise<BedrockUsage> {
   const res = await fetch(`${API_BASE}/bedrock-usage?from=${from}&to=${to}`)
   const body = await res.json()
@@ -74,6 +81,7 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
     data: [],
     topServices: [],
     monthly: null,
+    monthTrend: [],
     loadedDate: null,
     loadedDays: null,
     lastUpdated: "",
@@ -115,11 +123,15 @@ export function DashboardProvider({ children }: { children: React.ReactNode }) {
         console.error(err)
         return null
       }),
+      fetchMonthTrend(dateStr).catch((err) => {
+        console.error(err)
+        return [] as DailyCost[]
+      }),
     ])
-      .then(([data, topServices, monthly]) => {
+      .then(([data, topServices, monthly, monthTrend]) => {
         if (req !== infraReq.current) return
         setInfra((s) => ({
-          ...s, data, topServices, monthly, loadedDate: dateStr, loadedDays: days, lastUpdated: new Date().toISOString(), isLoading: false,
+          ...s, data, topServices, monthly, monthTrend, loadedDate: dateStr, loadedDays: days, lastUpdated: new Date().toISOString(), isLoading: false,
         }))
       })
       .catch((err) => {

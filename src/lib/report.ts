@@ -1,4 +1,4 @@
-import { GaugeSettings, GaugeLimits, gaugeMax } from "./gaugeSettings";
+import { GaugeSettings, GaugeLimits, dailyLimits, daysInMonth, gaugeMax } from "./gaugeSettings";
 import { Insights, bySavingsDesc, totalSavings } from "./insights";
 import { BedrockUsage, MONTHLY_HISTORY_MONTHS, MonthlyComparison, PlatformBilling, ServiceCost } from "./types";
 
@@ -125,6 +125,15 @@ export async function createReportPdf(input: ReportInput): Promise<void> {
 
   // ── Gauges ──────────────────────────────────────────────────────────────────
   heading("Daily cost vs. limits");
+  if (input.gauges.mode === "monthly") {
+    const m = input.gauges.monthly;
+    const pair = (l: GaugeLimits) => `${usd.format(l.low)} / ${usd.format(l.high)}`;
+    text(
+      `Daily limits are the monthly limits (infra ${pair(m.infra)}, Bedrock ${pair(m.bedrock)}) divided by the ${daysInMonth(input.date)} days of the billing month.`,
+      PAGE_MARGIN, y + 2, { size: 8, color: MUTED },
+    );
+    y += 14;
+  }
   const dayCost = (platform: string) => input.billing.find((r) => r.platform === platform)?.billingDayCost ?? 0;
   const drawGauge = (label: string, value: number, limits: GaugeLimits) => {
     ensure(86);
@@ -172,8 +181,8 @@ export async function createReportPdf(input: ReportInput): Promise<void> {
     text(`${d.diff >= 0 ? "+" : "-"}${usd.format(Math.abs(d.diff))}  (${d.text})`, PAGE_MARGIN + 190, tickY + 16, { size: 9, bold: true, color: d.color });
     y = tickY + 34;
   };
-  drawGauge("Infra cost", dayCost("AWS Infra"), input.gauges.infra);
-  drawGauge("Bedrock cost", dayCost("AWS Bedrock"), input.gauges.bedrock);
+  drawGauge("Infra cost", dayCost("AWS Infra"), dailyLimits(input.gauges, "infra", input.date));
+  drawGauge("Bedrock cost", dayCost("AWS Bedrock"), dailyLimits(input.gauges, "bedrock", input.date));
   y += 10;
 
   // ── Top services ────────────────────────────────────────────────────────────

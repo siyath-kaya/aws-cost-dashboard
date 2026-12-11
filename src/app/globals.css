@@ -131,3 +131,28 @@ body::after {
     display: none;
   }
 }
+
+/* Month chart loading placeholder: the stand-in line is revealed left to right by a clip rect that grows,
+   holds for a moment, then fades out and starts again. */
+@keyframes chart-loading-sweep {
+  0% { transform: scaleX(0); }
+  55%, 100% { transform: scaleX(1); }
+}
+@keyframes chart-loading-fade {
+  0%, 85% { opacity: 1; }
+  100% { opacity: 0; }
+}
+.chart-loading-sweep {
+  transform-box: fill-box;
+  transform-origin: left center;
+  animation: chart-loading-sweep 2.4s ease-in-out infinite;
+}
+.chart-loading-fade {
+  animation: chart-loading-fade 2.4s ease-in-out infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .chart-loading-sweep,
+  .chart-loading-fade {
+    animation: none;
+  }
+}

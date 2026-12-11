@@ -4,7 +4,7 @@ import {
   GetCostForecastCommand,
   GetDimensionValuesCommand,
 } from "@aws-sdk/client-cost-explorer";
-import { MONTHLY_HISTORY_MONTHS, MonthlyComparison, MonthlyCost, PlatformBilling, ServiceCost } from "./types";
+import { DailyCost, MONTHLY_HISTORY_MONTHS, MonthlyComparison, MonthlyCost, PlatformBilling, ServiceCost } from "./types";
 
 export const costExplorer = new CostExplorerClient({
   region: process.env.AWS_REGION || "us-east-1",
@@ -136,6 +136,45 @@ export async function fetchAWSTopServices(selectedDate: string, historyDays: num
     }))
     .sort((a, b) => b.cost - a.cost)
     .slice(0, limit);
+}
+
+// Daily infra cost (everything except Bedrock) from the 1st of the selected day's month through that day,
+// one entry per day with 0 for days Cost Explorer has no data for.
+export async function fetchAWSMonthDaily(selectedDate: string): Promise<DailyCost[]> {
+  const selected = new Date(`${selectedDate}T00:00:00Z`);
+  const monthStart = formatDate(new Date(Date.UTC(selected.getUTCFullYear(), selected.getUTCMonth(), 1)));
+  const end = formatDate(addDays(selected, 1)); // exclusive
+
+  const perDay = new Map<string, number>();
+  let nextPageToken: string | undefined;
+  do {
+    const response = await costExplorer.send(
+      new GetCostAndUsageCommand({
+        TimePeriod: { Start: monthStart, End: end },
+        Granularity: "DAILY",
+        Metrics: ["UnblendedCost"],
+        GroupBy: [{ Type: "DIMENSION", Key: "SERVICE" }],
+        NextPageToken: nextPageToken,
+      })
+    );
+    for (const result of response.ResultsByTime ?? []) {
+      const day = result.TimePeriod?.Start;
+      if (!day) continue;
+      for (const group of result.Groups ?? []) {
+        const name = group.Keys?.[0];
+        if (!name || name.toLowerCase().includes("bedrock")) continue;
+        perDay.set(day, (perDay.get(day) ?? 0) + parseFloat(group.Metrics?.UnblendedCost?.Amount ?? "0"));
+      }
+    }
+    nextPageToken = response.NextPageToken;
+  } while (nextPageToken);
+
+  const days: DailyCost[] = [];
+  for (let d = new Date(`${monthStart}T00:00:00Z`); d <= selected; d = addDays(d, 1)) {
+    const date = formatDate(d);
+    days.push({ date, cost: perDay.get(date) ?? 0 });
+  }
+  return days;
 }
 
 export async function fetchAWSBilling(selectedDate: string): Promise<PlatformBilling[]> {
