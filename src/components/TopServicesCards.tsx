@@ -1,7 +1,8 @@
 "use client"
 
 import { useEffect, useRef, useState } from "react"
-import { ServiceCost, TOP_SERVICES_COUNT } from "@/lib/types"
+import { format, parseISO } from "date-fns"
+import { DailyCost, ServiceCost, TOP_SERVICES_COUNT } from "@/lib/types"
 import { Card, CardContent } from "@/components/ui/card"
 import { CostSparkline } from "@/components/CostSparkline"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -145,8 +146,35 @@ function ServiceCard({
           {s.service}
         </p>
         <p className="text-xl font-semibold tabular-nums">{usd.format(s.cost)}</p>
-        <CostSparkline data={s.history} color={color} delay={delay} heightClass={expanded ? "h-40" : "h-14"} gridLines={expanded} />
+        <CostSparkline data={s.history} color={color} delay={delay} heightClass={expanded ? "h-40" : "h-14"} gridLines={expanded} averageLine={expanded} />
+        {expanded && <CostStats history={s.history} />}
       </CardContent>
     </Card>
+  )
+}
+
+// Highest, lowest and average daily cost over the days the graph shows.
+function CostStats({ history }: { history: DailyCost[] }) {
+  if (history.length === 0) return null
+  const highest = history.reduce((a, b) => (b.cost > a.cost ? b : a))
+  const lowest = history.reduce((a, b) => (b.cost < a.cost ? b : a))
+  const average = history.reduce((sum, d) => sum + d.cost, 0) / history.length
+  const day = (d: DailyCost) => format(parseISO(d.date), "MMM d")
+
+  const stats = [
+    { label: "Highest", value: highest.cost, note: day(highest) },
+    { label: "Lowest", value: lowest.cost, note: day(lowest) },
+    { label: "Average", value: average, note: `${history.length} days` },
+  ]
+  return (
+    <dl className="grid grid-cols-3 gap-2 border-t pt-3">
+      {stats.map((x) => (
+        <div key={x.label}>
+          <dt className="text-xs text-muted-foreground">{x.label}</dt>
+          <dd className="text-sm font-semibold tabular-nums">{usd.format(x.value)}</dd>
+          <dd className="text-[11px] text-muted-foreground">{x.note}</dd>
+        </div>
+      ))}
+    </dl>
   )
 }

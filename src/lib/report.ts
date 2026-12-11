@@ -22,6 +22,7 @@ const RED: RGB = [220, 38, 38];
 const INK: RGB = [15, 23, 42];
 const MUTED: RGB = [100, 116, 139];
 const RULE: RGB = [226, 232, 240];
+const CARD_BORDER: RGB = [100, 116, 139]; // slate-500: the service cards' outline, much darker than the hairline rules
 const ACCENTS: RGB[] = [
   [2, 132, 199],
   [147, 51, 234],
@@ -175,60 +176,53 @@ export async function createReportPdf(input: ReportInput): Promise<void> {
   drawGauge("Bedrock cost", dayCost("AWS Bedrock"), input.gauges.bedrock);
   y += 10;
 
-  // ── Top services with sparklines ────────────────────────────────────────────
-  heading(`Top ${input.topServices.length || 15} AWS services (${input.topServices[0]?.history.length ?? 45}-day trend)`);
+  // ── Top services ────────────────────────────────────────────────────────────
+  heading(`Top ${input.topServices.length || 15} AWS services (cost on ${input.date})`);
   if (input.topServices.length === 0) {
     text("No service data available.", PAGE_MARGIN, y + 10, { color: MUTED });
     y += 24;
   } else {
-    const gap = 12;
-    const cardW = (contentW - gap) / 2;
-    const cardH = 76;
+    const perRow = 3;
+    const gap = 10;
+    const cardW = (contentW - gap * (perRow - 1)) / perRow;
+    const cardH = 52;
     input.topServices.forEach((s, i) => {
-      const col = i % 2;
+      const col = i % perRow;
       if (col === 0) ensure(cardH + gap);
       const x = PAGE_MARGIN + col * (cardW + gap);
       const color = ACCENTS[i % ACCENTS.length];
 
-      doc.setDrawColor(...RULE);
+      doc.setDrawColor(...CARD_BORDER);
+      doc.setLineWidth(0.8);
       doc.roundedRect(x, y, cardW, cardH, 4, 4, "S");
+      doc.setLineWidth(0.2); // back to the default hairline for everything else
       doc.setFillColor(...color);
-      doc.circle(x + 12, y + 14, 3, "F");
-      const name = doc.splitTextToSize(s.service, cardW - 90)[0] as string;
-      text(name, x + 22, y + 17, { size: 9, bold: true });
-      text(usd.format(s.cost), x + cardW - 10, y + 17, { size: 11, bold: true, align: "right" });
+      doc.circle(x + 11, y + 13, 3, "F");
 
-      // sparkline: y-axis fits the series' own min/max
-      const pts = s.history;
-      if (pts.length >= 2) {
-        const costs = pts.map((p) => p.cost);
-        const min = Math.min(...costs);
-        const max = Math.max(...costs);
-        const span = max - min || 1;
-        const sx = x + 10;
-        const sy = y + 28;
-        const sw = cardW - 20;
-        const sh = cardH - 38;
-        const px = (idx: number) => sx + (idx / (pts.length - 1)) * sw;
-        const py = (c: number) => (max === min ? sy + sh / 2 : sy + sh - ((c - min) / span) * sh);
-        // area
-        const area: [number, number][] = [];
-        for (let k = 1; k < pts.length; k++) area.push([px(k) - px(k - 1), py(pts[k].cost) - py(pts[k - 1].cost)]);
-        area.push([0, sy + sh - py(pts[pts.length - 1].cost)], [px(0) - px(pts.length - 1), 0]);
-        doc.setFillColor(...tint(color, 0.85));
-        doc.lines(area, px(0), py(pts[0].cost), [1, 1], "F", true);
-        // line
-        doc.setDrawColor(...color);
-        doc.setLineWidth(1.2);
-        doc.lines(area.slice(0, pts.length - 1), px(0), py(pts[0].cost), [1, 1], "S", false);
-        doc.setLineWidth(0.2);
-        doc.setFillColor(...color);
-        doc.circle(px(pts.length - 1), py(pts[pts.length - 1].cost), 2, "F");
-        text(`${pts[0].date}`, sx, y + cardH - 3, { size: 6.5, color: MUTED });
-        text(`low ${usd.format(min)} / high ${usd.format(max)}`, x + cardW / 2, y + cardH - 3, { size: 6.5, color: MUTED, align: "center" });
-        text(`${pts[pts.length - 1].date}`, sx + sw, y + cardH - 3, { size: 6.5, color: MUTED, align: "right" });
+      // name: up to two lines, ellipsised if longer
+      doc.setFont("helvetica", "bold");
+      doc.setFontSize(8);
+      const lines = doc.splitTextToSize(pdfSafe(s.service), cardW - 28) as string[];
+      const shown = lines.slice(0, 2);
+      if (lines.length > 2) shown[1] = `${shown[1].replace(/\s+\S*$/, "")}...`;
+      shown.forEach((line, k) => text(line, x + 20, y + 15 + k * 10, { size: 8, bold: true }));
+
+      text(usd.format(s.cost), x + 10, y + cardH - 9, { size: 12, bold: true });
+
+      // change from the previous day (history ends on the billing day): red when cost went up, green when it went down
+      const prev = s.history.length >= 2 ? s.history[s.history.length - 2].cost : null;
+      if (prev !== null) {
+        const diff = s.cost - prev;
+        const flat = Math.abs(diff) < 0.005;
+        const pct = prev > 0 && !flat ? ` (${diff >= 0 ? "+" : "-"}${Math.abs((diff / prev) * 100).toFixed(1)}%)` : "";
+        const label = `${flat ? "" : diff > 0 ? "+" : "-"}${usd.format(Math.abs(diff))}${pct}`;
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(12);
+        const costW = doc.getTextWidth(usd.format(s.cost));
+        text(label, x + 10 + costW + 8, y + cardH - 9, { size: 8, bold: true, color: flat ? MUTED : diff > 0 ? RED : EMERALD });
       }
-      if (col === 1 || i === input.topServices.length - 1) y += cardH + gap;
+
+      if (col === perRow - 1 || i === input.topServices.length - 1) y += cardH + gap;
     });
   }
   y += 6;

@@ -11,6 +11,7 @@ interface CostSparklineProps {
   delay?: number // ms, to stagger the draw-in across cards
   heightClass?: string // Tailwind height of the plot area
   gridLines?: boolean // horizontal lines + labels at cost levels (for the enlarged card)
+  averageLine?: boolean // dashed line at the average daily cost, with a label (for the enlarged card)
 }
 
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
@@ -20,7 +21,7 @@ const PAD = 4
 
 // Line chart of daily cost. The y-axis fits the series' own min/max so the *change* is visible;
 // the tooltip gives exact values. Hover (or touch) moves a crosshair and shows date + cost.
-export function CostSparkline({ data, color, delay = 0, heightClass = "h-14", gridLines = false }: CostSparklineProps) {
+export function CostSparkline({ data, color, delay = 0, heightClass = "h-14", gridLines = false, averageLine = false }: CostSparklineProps) {
   const [hover, setHover] = useState<number | null>(null)
   // Reveal the line left to right once the graph scrolls into view.
   const [ref, ready] = useInView<HTMLDivElement>()
@@ -50,6 +51,8 @@ export function CostSparkline({ data, color, delay = 0, heightClass = "h-14", gr
   // Evenly spaced cost levels from the series' low to its high.
   const levels = max === min ? [min] : Array.from({ length: 5 }, (_, k) => min + ((max - min) * k) / 4)
 
+  const average = costs.reduce((s, c) => s + c, 0) / costs.length
+
   const first = data[0]
   const last = data[data.length - 1]
 
@@ -74,6 +77,9 @@ export function CostSparkline({ data, color, delay = 0, heightClass = "h-14", gr
             ))}
           <line x1={0} x2={W} y1={H - 0.5} y2={H - 0.5} className="stroke-border" strokeWidth={1} vectorEffect="non-scaling-stroke" />
           <path d={area} fill={color} fillOpacity={0.15} stroke="none" />
+          {averageLine && (
+            <line x1={0} x2={W} y1={y(average)} y2={y(average)} className="stroke-foreground/70" strokeWidth={1.5} strokeDasharray="6 4" vectorEffect="non-scaling-stroke" />
+          )}
           <path d={path} fill="none" stroke={color} strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
           {hover !== null && (
             <line x1={x(active)} x2={x(active)} y1={0} y2={H} className="stroke-muted-foreground" strokeWidth={1} strokeDasharray="2 2" vectorEffect="non-scaling-stroke" />
@@ -89,6 +95,14 @@ export function CostSparkline({ data, color, delay = 0, heightClass = "h-14", gr
               {usd.format(c)}
             </span>
           ))}
+        {averageLine && (
+          <span
+            className="pointer-events-none absolute right-0 -translate-y-full rounded bg-card/80 dark:bg-muted/80 px-1 text-[10px] font-medium tabular-nums text-foreground/80 animate-in fade-in-0 duration-300"
+            style={{ top: `${(y(average) / H) * 100}%` }}
+          >
+            Avg {usd.format(average)}
+          </span>
+        )}
         {/* Marker as HTML so it stays round despite the stretched SVG; 8px with a 2px surface ring. */}
         <span
           className={`pointer-events-none absolute h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ${gridLines ? "ring-card dark:ring-muted" : "ring-card"} transition-opacity duration-300 motion-reduce:transition-none`}
