@@ -23,7 +23,6 @@ const RED: RGB = [220, 38, 38];
 const INK: RGB = [15, 23, 42];
 const MUTED: RGB = [100, 116, 139];
 const RULE: RGB = [226, 232, 240];
-const CARD_BORDER: RGB = [100, 116, 139]; // slate-500: the service cards' outline, much darker than the hairline rules
 const ACCENTS: RGB[] = [
   [2, 132, 199],
   [147, 51, 234],
@@ -199,8 +198,8 @@ export async function createReportPdf(input: ReportInput): Promise<void> {
     ensure(chartH + 60);
     text(`Daily cost, ${MONTH_NAMES[mm - 1]} ${yy}`, PAGE_MARGIN, y + 10, { size: 11, bold: true });
     // legend, right-aligned on the title line
-    const INFRA_BAR: RGB = [249, 115, 22]; // orange-500
-    const BEDROCK: RGB = [16, 185, 129]; // emerald-500
+    const INFRA_BAR: RGB = [225, 113, 0]; // amber-600
+    const BEDROCK: RGB = [0, 153, 102]; // emerald-600
     let lx = pageW - PAGE_MARGIN;
     for (const [label, color] of [["Bedrock", BEDROCK], ["Infra", INFRA_BAR]] as [string, RGB][]) {
       doc.setFont("helvetica", "normal");
@@ -269,32 +268,22 @@ export async function createReportPdf(input: ReportInput): Promise<void> {
     text("No service data available.", PAGE_MARGIN, y + 10, { color: MUTED });
     y += 24;
   } else {
-    const perRow = 3;
-    const gap = 10;
-    const cardW = (contentW - gap * (perRow - 1)) / perRow;
-    const cardH = 56;
+    // one line per service: dot + name on the left, cost and the colour-coded change from the previous day on the right,
+    // then a horizontal rule (like <hr>) under it
+    const costRight = pageW - PAGE_MARGIN - 130;
+    const nameW = costRight - 70 - (PAGE_MARGIN + 20);
     input.topServices.forEach((s, i) => {
-      const col = i % perRow;
-      if (col === 0) ensure(cardH + gap);
-      const x = PAGE_MARGIN + col * (cardW + gap);
-      const color = ACCENTS[i % ACCENTS.length];
-
-      doc.setDrawColor(...CARD_BORDER);
-      doc.setLineWidth(0.8);
-      doc.roundedRect(x, y, cardW, cardH, 4, 4, "S");
-      doc.setLineWidth(0.2); // back to the default hairline for everything else
-      doc.setFillColor(...color);
-      doc.circle(x + 11, y + 13, 3, "F");
-
-      // name: up to two lines, ellipsised if longer
       doc.setFont("helvetica", "bold");
-      doc.setFontSize(8);
-      const lines = doc.splitTextToSize(pdfSafe(s.service), cardW - 28) as string[];
-      const shown = lines.slice(0, 2);
-      if (lines.length > 2) shown[1] = `${shown[1].replace(/\s+\S*$/, "")}...`;
-      shown.forEach((line, k) => text(line, x + 20, y + 15 + k * 10, { size: 8, bold: true }));
+      doc.setFontSize(9);
+      const lines = (doc.splitTextToSize(pdfSafe(s.service), nameW) as string[]).slice(0, 2); // name: up to two lines
+      const rowH = 7 + lines.length * 11 + 5; // half the earlier padding around the text
+      ensure(rowH);
+      const mid = y + rowH / 2;
 
-      text(usd.format(s.cost), x + 10, y + cardH - 9, { size: 12, bold: true });
+      doc.setFillColor(...ACCENTS[i % ACCENTS.length]);
+      doc.circle(PAGE_MARGIN + 5, mid, 3, "F");
+      lines.forEach((line, k) => text(line, PAGE_MARGIN + 20, mid + 3 - ((lines.length - 1) * 11) / 2 + k * 11, { size: 9, bold: true }));
+      text(usd.format(s.cost), costRight, mid + 3, { size: 9, bold: true, align: "right" });
 
       // change from the previous day (history ends on the billing day): red when cost went up, green when it went down
       const prev = s.history.length >= 2 ? s.history[s.history.length - 2].cost : null;
@@ -303,14 +292,16 @@ export async function createReportPdf(input: ReportInput): Promise<void> {
         const flat = Math.abs(diff) < 0.005;
         const pct = prev > 0 && !flat ? ` (${diff >= 0 ? "+" : "-"}${Math.abs((diff / prev) * 100).toFixed(1)}%)` : "";
         const label = `${flat ? "" : diff > 0 ? "+" : "-"}${usd.format(Math.abs(diff))}${pct}`;
-        doc.setFont("helvetica", "bold");
-        doc.setFontSize(12);
-        const costW = doc.getTextWidth(usd.format(s.cost));
-        text(label, x + 10 + costW + 8, y + cardH - 9, { size: 8, bold: true, color: flat ? MUTED : diff > 0 ? RED : EMERALD });
+        text(label, pageW - PAGE_MARGIN, mid + 3, { size: 8, bold: true, color: flat ? MUTED : diff > 0 ? RED : EMERALD, align: "right" });
       }
 
-      if (col === perRow - 1 || i === input.topServices.length - 1) y += cardH + gap;
+      y += rowH;
+      doc.setDrawColor(...RULE);
+      doc.setLineWidth(0.5);
+      doc.line(PAGE_MARGIN, y, pageW - PAGE_MARGIN, y);
+      doc.setLineWidth(0.2);
     });
+    y += 18;
   }
   y += 6;
 
