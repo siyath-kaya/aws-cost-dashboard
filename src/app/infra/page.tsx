@@ -21,7 +21,7 @@ import type { BedrockUsage } from "@/lib/types"
 
 export default function Dashboard() {
   const { infra, bedrock, setInfraDate, loadInfra } = useDashboard()
-  const { date: selectedDate, data, topServices, monthly, isLoading, lastUpdated, error } = infra
+  const { date: selectedDate, data, topServices, monthly, monthTrend, isLoading, lastUpdated, error } = infra
 
   // Fetches on first visit only; coming back to this page reuses the cached data.
   useEffect(() => {
@@ -62,7 +62,7 @@ export default function Dashboard() {
       }
     } catch {}
     try {
-      await createReportPdf({ date: dateStr, billing: data, topServices, monthly, insights, gauges, bedrockUsage: usage, bedrockError })
+      await createReportPdf({ date: dateStr, billing: data, topServices, monthly, insights, gauges, monthDaily: monthTrend, bedrockUsage: usage, bedrockError })
     } catch (err) {
       console.error(err)
       setReportError("Failed to create the report")

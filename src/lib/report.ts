@@ -1,6 +1,6 @@
 import { GaugeSettings, GaugeLimits, dailyLimits, daysInMonth, gaugeMax } from "./gaugeSettings";
 import { Insights, bySavingsDesc, totalSavings } from "./insights";
-import { BedrockUsage, MONTHLY_HISTORY_MONTHS, MonthlyComparison, PlatformBilling, ServiceCost } from "./types";
+import { BedrockUsage, DailyCost, MONTHLY_HISTORY_MONTHS, MonthlyComparison, PlatformBilling, ServiceCost } from "./types";
 
 export interface ReportInput {
   date: string; // YYYY-MM-DD, the billing day
@@ -9,6 +9,7 @@ export interface ReportInput {
   monthly: MonthlyComparison | null;
   insights?: Insights | null; // findings recorded by Claude via the MCP server; the section is skipped when empty
   gauges: GaugeSettings;
+  monthDaily?: DailyCost[]; // daily infra cost, 1st of the month through the billing day (bar chart under the gauges)
   bedrockUsage: BedrockUsage | null;
   bedrockError?: string;
 }
@@ -183,7 +184,59 @@ export async function createReportPdf(input: ReportInput): Promise<void> {
   };
   drawGauge("Infra cost", dayCost("AWS Infra"), dailyLimits(input.gauges, "infra", input.date));
   drawGauge("Bedrock cost", dayCost("AWS Bedrock"), dailyLimits(input.gauges, "bedrock", input.date));
-  y += 10;
+  y += 4;
+
+  // ── Daily infra cost bars for the whole month, with the daily higher limit ──
+  if (input.monthDaily && input.monthDaily.length > 0) {
+    const [yy, mm] = input.date.split("-").map(Number);
+    const nDays = daysInMonth(input.date);
+    const limit = dailyLimits(input.gauges, "infra", input.date).high;
+    const byDay = new Map(input.monthDaily.map((d) => [Number(d.date.slice(8, 10)), d.cost]));
+    const maxVal = Math.max(limit, ...input.monthDaily.map((d) => d.cost)) * 1.1 || 1;
+
+    const chartH = 150;
+    ensure(chartH + 60);
+    text(`Infra cost per day, ${MONTH_NAMES[mm - 1]} ${yy}`, PAGE_MARGIN, y + 10, { size: 11, bold: true });
+    y += 18;
+    const left = PAGE_MARGIN + 34; // room for the y-axis labels
+    const plotW = pageW - PAGE_MARGIN - left;
+    const top = y + 4;
+    const base = top + chartH;
+    const yOf = (v: number) => base - (v / maxVal) * chartH;
+
+    // gridlines + y labels
+    doc.setLineWidth(0.3);
+    for (let k = 0; k <= 4; k++) {
+      const v = (maxVal / 4) * k;
+      doc.setDrawColor(...RULE);
+      doc.line(left, yOf(v), left + plotW, yOf(v));
+      text(`$${Math.round(v)}`, left - 4, yOf(v) + 2.5, { size: 7, color: MUTED, align: "right" });
+    }
+    // bars: red when over the limit, sky otherwise
+    const slot = plotW / nDays;
+    const barW = Math.max(2, slot * 0.7);
+    for (let d = 1; d <= nDays; d++) {
+      const v = byDay.get(d);
+      const cx = left + (d - 0.5) * slot;
+      if (v !== undefined && v > 0) {
+        doc.setFillColor(...(v > limit ? RED : ACCENTS[0]));
+        doc.rect(cx - barW / 2, yOf(v), barW, base - yOf(v), "F");
+      }
+      if (d === 1 || d % 5 === 0 || d === nDays) text(String(d), cx, base + 10, { size: 7, color: MUTED, align: "center" });
+    }
+    // limit line (dashed)
+    doc.setDrawColor(...RED);
+    doc.setLineWidth(1);
+    doc.setLineDashPattern([4, 3], 0);
+    doc.line(left, yOf(limit), left + plotW, yOf(limit));
+    doc.setLineDashPattern([], 0);
+    doc.setLineWidth(0.2);
+    text(`Daily limit ${usd.format(limit)}`, left + plotW, yOf(limit) - 3, { size: 7, bold: true, color: RED, align: "right" });
+    y = base + 22;
+  }
+  // page break: everything from the top services on starts on a fresh page
+  doc.addPage();
+  y = PAGE_MARGIN;
 
   // ── Top services ────────────────────────────────────────────────────────────
   heading(`Top ${input.topServices.length || 15} AWS services (cost on ${input.date})`);
@@ -194,7 +247,7 @@ export async function createReportPdf(input: ReportInput): Promise<void> {
     const perRow = 3;
     const gap = 10;
     const cardW = (contentW - gap * (perRow - 1)) / perRow;
-    const cardH = 52;
+    const cardH = 56;
     input.topServices.forEach((s, i) => {
       const col = i % perRow;
       if (col === 0) ensure(cardH + gap);
