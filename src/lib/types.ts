@@ -54,6 +54,7 @@ export interface BedrockUsage {
 export interface DailyCost {
   date: string; // YYYY-MM-DD
   cost: number;
+  bedrock?: number; // Bedrock cost for the day, when the source splits it out (month trend); `cost` then excludes it
 }
 
 export interface ServiceCost {

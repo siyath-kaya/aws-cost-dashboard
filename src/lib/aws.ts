@@ -146,6 +146,7 @@ export async function fetchAWSMonthDaily(selectedDate: string): Promise<DailyCos
   const end = formatDate(addDays(selected, 1)); // exclusive
 
   const perDay = new Map<string, number>();
+  const bedrockPerDay = new Map<string, number>();
   let nextPageToken: string | undefined;
   do {
     const response = await costExplorer.send(
@@ -162,8 +163,10 @@ export async function fetchAWSMonthDaily(selectedDate: string): Promise<DailyCos
       if (!day) continue;
       for (const group of result.Groups ?? []) {
         const name = group.Keys?.[0];
-        if (!name || name.toLowerCase().includes("bedrock")) continue;
-        perDay.set(day, (perDay.get(day) ?? 0) + parseFloat(group.Metrics?.UnblendedCost?.Amount ?? "0"));
+        if (!name) continue;
+        const amount = parseFloat(group.Metrics?.UnblendedCost?.Amount ?? "0");
+        const target = name.toLowerCase().includes("bedrock") ? bedrockPerDay : perDay;
+        target.set(day, (target.get(day) ?? 0) + amount);
       }
     }
     nextPageToken = response.NextPageToken;
@@ -172,7 +175,7 @@ export async function fetchAWSMonthDaily(selectedDate: string): Promise<DailyCos
   const days: DailyCost[] = [];
   for (let d = new Date(`${monthStart}T00:00:00Z`); d <= selected; d = addDays(d, 1)) {
     const date = formatDate(d);
-    days.push({ date, cost: perDay.get(date) ?? 0 });
+    days.push({ date, cost: perDay.get(date) ?? 0, bedrock: bedrockPerDay.get(date) ?? 0 });
   }
   return days;
 }

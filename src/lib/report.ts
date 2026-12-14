@@ -9,7 +9,7 @@ export interface ReportInput {
   monthly: MonthlyComparison | null;
   insights?: Insights | null; // findings recorded by Claude via the MCP server; the section is skipped when empty
   gauges: GaugeSettings;
-  monthDaily?: DailyCost[]; // daily infra cost, 1st of the month through the billing day (bar chart under the gauges)
+  monthDaily?: DailyCost[]; // daily infra + Bedrock cost, 1st of the month through the billing day (stacked bar chart under the gauges)
   bedrockUsage: BedrockUsage | null;
   bedrockError?: string;
 }
@@ -186,17 +186,31 @@ export async function createReportPdf(input: ReportInput): Promise<void> {
   drawGauge("Bedrock cost", dayCost("AWS Bedrock"), dailyLimits(input.gauges, "bedrock", input.date));
   y += 4;
 
-  // ── Daily infra cost bars for the whole month, with the daily higher limit ──
+  // ── Daily cost bars (infra + Bedrock stacked) for the whole month, with the combined daily higher limit ──
   if (input.monthDaily && input.monthDaily.length > 0) {
     const [yy, mm] = input.date.split("-").map(Number);
     const nDays = daysInMonth(input.date);
-    const limit = dailyLimits(input.gauges, "infra", input.date).high;
-    const byDay = new Map(input.monthDaily.map((d) => [Number(d.date.slice(8, 10)), d.cost]));
-    const maxVal = Math.max(limit, ...input.monthDaily.map((d) => d.cost)) * 1.1 || 1;
+    const limit = dailyLimits(input.gauges, "infra", input.date).high + dailyLimits(input.gauges, "bedrock", input.date).high;
+    const byDay = new Map(input.monthDaily.map((d) => [Number(d.date.slice(8, 10)), d]));
+    const totalOf = (d: DailyCost) => d.cost + (d.bedrock ?? 0);
+    const maxVal = Math.max(limit, ...input.monthDaily.map(totalOf)) * 1.2 || 1; // headroom for the value labels above the bars
 
     const chartH = 150;
     ensure(chartH + 60);
-    text(`Infra cost per day, ${MONTH_NAMES[mm - 1]} ${yy}`, PAGE_MARGIN, y + 10, { size: 11, bold: true });
+    text(`Daily cost, ${MONTH_NAMES[mm - 1]} ${yy}`, PAGE_MARGIN, y + 10, { size: 11, bold: true });
+    // legend, right-aligned on the title line
+    const INFRA_BAR: RGB = [249, 115, 22]; // orange-500
+    const BEDROCK: RGB = [16, 185, 129]; // emerald-500
+    let lx = pageW - PAGE_MARGIN;
+    for (const [label, color] of [["Bedrock", BEDROCK], ["Infra", INFRA_BAR]] as [string, RGB][]) {
+      doc.setFont("helvetica", "normal");
+      doc.setFontSize(8);
+      const w = doc.getTextWidth(label);
+      text(label, lx, y + 9, { size: 8, color: MUTED, align: "right" });
+      doc.setFillColor(...color);
+      doc.rect(lx - w - 10, y + 3, 7, 7, "F");
+      lx -= w + 10 + 12;
+    }
     y += 18;
     const left = PAGE_MARGIN + 34; // room for the y-axis labels
     const plotW = pageW - PAGE_MARGIN - left;
@@ -212,15 +226,26 @@ export async function createReportPdf(input: ReportInput): Promise<void> {
       doc.line(left, yOf(v), left + plotW, yOf(v));
       text(`$${Math.round(v)}`, left - 4, yOf(v) + 2.5, { size: 7, color: MUTED, align: "right" });
     }
-    // bars: red when over the limit, sky otherwise
+    // stacked bars: infra at the bottom, Bedrock on top; the total above is red when over the limit
     const slot = plotW / nDays;
     const barW = Math.max(2, slot * 0.7);
     for (let d = 1; d <= nDays; d++) {
-      const v = byDay.get(d);
+      const day = byDay.get(d);
       const cx = left + (d - 0.5) * slot;
-      if (v !== undefined && v > 0) {
-        doc.setFillColor(...(v > limit ? RED : ACCENTS[0]));
-        doc.rect(cx - barW / 2, yOf(v), barW, base - yOf(v), "F");
+      const total = day ? totalOf(day) : 0;
+      if (day && total > 0) {
+        const infraTop = yOf(day.cost);
+        doc.setFillColor(...INFRA_BAR);
+        doc.rect(cx - barW / 2, infraTop, barW, base - infraTop, "F");
+        if ((day.bedrock ?? 0) > 0) {
+          doc.setFillColor(...BEDROCK);
+          doc.rect(cx - barW / 2, yOf(total), barW, infraTop - yOf(total), "F");
+        }
+        // total above the bar, rotated 60 degrees (reads up and to the right)
+        doc.setFont("helvetica", "bold");
+        doc.setFontSize(6.5);
+        doc.setTextColor(...(total > limit ? RED : INK));
+        doc.text(`$${num.format(Math.round(total))}`, cx - 1, yOf(total) - 3, { angle: 60 });
       }
       if (d === 1 || d % 5 === 0 || d === nDays) text(String(d), cx, base + 10, { size: 7, color: MUTED, align: "center" });
     }
@@ -231,7 +256,7 @@ export async function createReportPdf(input: ReportInput): Promise<void> {
     doc.line(left, yOf(limit), left + plotW, yOf(limit));
     doc.setLineDashPattern([], 0);
     doc.setLineWidth(0.2);
-    text(`Daily limit ${usd.format(limit)}`, left + plotW, yOf(limit) - 3, { size: 7, bold: true, color: RED, align: "right" });
+    text(`Daily limit (infra + Bedrock) ${usd.format(limit)}`, left + plotW, yOf(limit) - 3, { size: 7, bold: true, color: RED, align: "right" });
     y = base + 22;
   }
   // page break: everything from the top services on starts on a fresh page
