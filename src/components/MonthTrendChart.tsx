@@ -42,9 +42,10 @@ function linearTrend(points: { day: number; total: number }[]) {
 // line (least squares through the cumulative cost) extended to the last day of the month. Fills
 // whatever box it is given: the SVG is drawn at the box's pixel size so text and strokes never stretch.
 export function MonthTrendChart({ days, selectedDate, limit }: MonthTrendChartProps) {
-  const [viewRef, ready] = useInView<HTMLDivElement>()
+  const [viewRef, inView] = useInView<HTMLDivElement>()
   const boxRef = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState({ w: 0, h: 0 })
+  const [painted, setPainted] = useState(false)
   const uid = useId()
 
   useEffect(() => {
@@ -56,6 +57,23 @@ export function MonthTrendChart({ days, selectedDate, limit }: MonthTrendChartPr
     ro.observe(el)
     return () => ro.disconnect()
   }, [])
+
+  // The SVG only exists once the box has been measured. On a wide screen the card is already in view by
+  // then, so without this the elements would first render in their final state and never transition.
+  // Wait until the starting (hidden) state has actually been painted, then let the animations run.
+  const measured = size.w > 0 && size.h > 0
+  useEffect(() => {
+    if (!measured || painted) return
+    let second = 0
+    const first = requestAnimationFrame(() => {
+      second = requestAnimationFrame(() => setPainted(true))
+    })
+    return () => {
+      cancelAnimationFrame(first)
+      cancelAnimationFrame(second)
+    }
+  }, [measured, painted])
+  const ready = inView && painted
 
   const [year, month] = selectedDate.split("-").map(Number)
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate()
