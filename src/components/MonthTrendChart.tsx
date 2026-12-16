@@ -124,7 +124,7 @@ export function MonthTrendChart({ days, selectedDate, limit }: MonthTrendChartPr
                 />
                 <Area
                   dataKey="total"
-                  type="natural"
+                  type="linear"
                   fill={`url(#${gradientId})`}
                   fillOpacity={0.4}
                   stroke="var(--color-total)"

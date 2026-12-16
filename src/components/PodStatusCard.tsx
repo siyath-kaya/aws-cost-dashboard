@@ -4,7 +4,6 @@ import { useEffect, useState } from "react"
 import Link from "next/link"
 import { ChevronDown, RefreshCw, Server } from "lucide-react"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { MonitorResult, MonitorState, PodInfo, PodMonitor, formatUptime } from "@/lib/k8s"
 import { usePodMonitors } from "@/lib/podMonitors"
@@ -157,10 +156,10 @@ export function PodStatusCard({ className }: { className?: string }) {
   const checkedAt = Object.values(results).map((r) => r.checkedAt).sort().at(-1)
 
   return (
-    <Card className={className}>
-      <CardHeader className="flex flex-row items-start justify-between gap-2">
+    <section className={cn("space-y-4", className)}>
+      <div className="flex flex-row items-start justify-between gap-2">
         <div>
-          <CardTitle>Pod status</CardTitle>
+          <h2 className="text-base leading-snug font-medium">Pod status</h2>
           {checkedAt && monitors.length > 0 && (
             <p className="mt-1 text-xs text-muted-foreground">Checked {new Date(checkedAt).toLocaleTimeString()} · refreshes every minute</p>
           )}
@@ -170,8 +169,8 @@ export function PodStatusCard({ className }: { className?: string }) {
             <RefreshCw className={refreshing ? "animate-spin" : ""} />
           </Button>
         )}
-      </CardHeader>
-      <CardContent>
+      </div>
+      <div>
         {monitors.length === 0 ? (
           <p className="py-10 text-center text-sm text-muted-foreground">
             No pods are being monitored. Add a namespace, context and label in{" "}
@@ -187,7 +186,7 @@ export function PodStatusCard({ className }: { className?: string }) {
             </div>
           </>
         )}
-      </CardContent>
-    </Card>
+      </div>
+    </section>
   )
 }
