@@ -13,7 +13,9 @@ interface Props {
   isLoading?: boolean
 }
 
-const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })
+const usdFormat = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })
+// Amounts are shown rounded up to the next whole dollar.
+const usd = { format: (n: number) => usdFormat.format(Math.ceil(n - 1e-9)) }
 const ACCENTS = ["#0284c7", "#9333ea", "#0d9488", "#65a30d", "#e11d48"] // same as the service cards
 const TOTAL_COLOR = "#64748b" // slate-500
 
@@ -21,28 +23,39 @@ const TOTAL_COLOR = "#64748b" // slate-500
 interface Tip {
   item: MonthlyCost
   projected: number
+  color: string
   top: number // px, relative to the chart: top edge of the hovered bar
   left: number // px, relative to the chart: pointer position
 }
-type HoverHandler = (e: React.PointerEvent<HTMLDivElement>, item: MonthlyCost, projected: number) => void
+type HoverHandler = (e: React.PointerEvent<HTMLDivElement>, bar: HTMLElement, item: MonthlyCost, projected: number, color: string) => void
 
 function Row({
   item, color, projected, delay, onHover, onLeave,
 }: { item: MonthlyCost; color: string; projected: number; delay: number; onHover: HoverHandler; onLeave: () => void }) {
   const [ref, ready] = useInView<HTMLDivElement>()
+  const barRef = useRef<HTMLDivElement>(null)
   // Each row is scaled to its own largest value, so the bar-vs-average comparison is readable for cheap and costly services alike.
   const scale = Math.max(item.current, projected, item.average) * 1.1 || 1
   const pct = (n: number) => `${Math.min(100, (n / scale) * 100)}%`
   const delta = item.average > 0 ? ((projected - item.average) / item.average) * 100 : null
 
   return (
-    <div ref={ref} className="grid items-center gap-x-4 gap-y-1 md:grid-cols-[14rem_1fr_15rem]">
-      <p className="truncate text-sm font-medium" title={item.service}>{item.service}</p>
+    // The whole row, including the padding that separates it from its neighbours, is the hover area. There is
+    // no dead gap between two rows, so moving from one bar to the next never hides the tooltip.
+    <div
+      ref={ref}
+      className="grid items-center gap-x-4 gap-y-1 py-1.5 md:grid-cols-[14rem_1fr_15rem]"
+      onPointerMove={(e) => barRef.current && onHover(e, barRef.current, item, projected, color)}
+      onPointerLeave={onLeave}
+    >
+      {/* up to two lines; only a name longer than that is cut off */}
+      <p className="line-clamp-2 text-xs leading-4 text-muted-foreground" title={item.service}>
+        {item.service}
+      </p>
 
       <div
-        className="relative h-5"
-        onPointerMove={(e) => onHover(e, item, projected)}
-        onPointerLeave={onLeave}
+        ref={barRef}
+        className="relative h-[22px]"
         role="img"
         aria-label={`${item.service}: ${usd.format(item.current)} so far this month, projected ${usd.format(projected)}, ${MONTHLY_HISTORY_MONTHS}-month average ${usd.format(item.average)}`}
       >
@@ -62,8 +75,11 @@ function Row({
         />
       </div>
 
-      <p className="text-xs tabular-nums text-muted-foreground md:text-right">
-        <span className="font-semibold text-foreground">{usd.format(item.current)}</span> so far · avg {usd.format(item.average)}
+      {/* two lines: what has been spent, then the average with the projected change */}
+      <p className="text-xs leading-4 tabular-nums text-muted-foreground md:text-right">
+        {usd.format(item.current)} so far
+        <br />
+        avg {usd.format(item.average)}
         {delta !== null && (
           <span className={`ml-1 font-medium ${delta > 0 ? "text-red-600" : "text-emerald-600"}`}>
             ({delta > 0 ? "+" : ""}{delta.toFixed(0)}%)
@@ -83,14 +99,14 @@ export function MonthlyComparisonChart({ monthly, services, selectedDate, isLoad
   const hideTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
   useEffect(() => () => clearTimeout(hideTimer.current), [])
 
-  const onHover: HoverHandler = (e, item, projected) => {
+  const onHover: HoverHandler = (e, barEl, item, projected, color) => {
     clearTimeout(hideTimer.current)
     const box = rowsRef.current?.getBoundingClientRect()
     if (!box) return
-    const bar = e.currentTarget.getBoundingClientRect()
+    const bar = barEl.getBoundingClientRect()
     setGlide(active)
     setActive(true)
-    setTip({ item, projected, top: bar.top - box.top, left: e.clientX - box.left })
+    setTip({ item, projected, color, top: bar.top - box.top, left: e.clientX - box.left })
   }
   // Short delay so moving between two bars doesn't count as leaving (which would skip the glide).
   const onLeave = () => {
@@ -129,7 +145,7 @@ export function MonthlyComparisonChart({ monthly, services, selectedDate, isLoad
         <span className="inline-flex items-center gap-1.5"><span className="h-4 w-0.5 bg-foreground" />average of the previous {MONTHLY_HISTORY_MONTHS} months</span>
         <span>Each row has its own scale · % = projected vs. average</span>
       </div>
-      <div ref={rowsRef} className="relative space-y-3">
+      <div ref={rowsRef} className="relative">
         {rows.map(({ item, color }, i) => (
           <Row
             key={item.service}
@@ -143,26 +159,34 @@ export function MonthlyComparisonChart({ monthly, services, selectedDate, isLoad
         ))}
         {tip && (
           <div
-            className="pointer-events-none absolute z-20 whitespace-nowrap rounded-md border bg-popover px-3 py-2 text-xs text-popover-foreground shadow-md motion-reduce:!transition-none"
+            className="pointer-events-none absolute z-20 grid min-w-36 items-start gap-1.5 whitespace-nowrap rounded-lg border border-border/50 bg-background px-2.5 py-1.5 text-xs shadow-xl motion-reduce:!transition-none"
             style={{
               top: tip.top,
               left: tip.left,
               transform: "translate(-50%, calc(-100% - 8px))",
               opacity: active ? 1 : 0,
-              transition: glide
-                ? "top 250ms cubic-bezier(0.22, 1, 0.36, 1), left 120ms ease-out, opacity 150ms"
-                : "opacity 150ms",
+              // Recharts' tooltip behaviour (as in the shadcn charts): it shows and hides instantly and slides
+              // between positions over 400ms with an `ease` curve, both vertically and horizontally.
+              transition: glide ? "top 400ms ease, left 400ms ease" : "none",
             }}
           >
-            <p className="mb-1 font-medium">{tip.item.service}</p>
-            <dl className="grid grid-cols-[auto_auto] gap-x-4 gap-y-0.5 tabular-nums">
-              <dt className="text-muted-foreground">Current (so far)</dt>
-              <dd className="text-right font-medium">{usd.format(tip.item.current)}</dd>
-              <dt className="text-muted-foreground">Average ({MONTHLY_HISTORY_MONTHS} mo)</dt>
-              <dd className="text-right font-medium">{usd.format(tip.item.average)}</dd>
-              <dt className="text-muted-foreground">Projected</dt>
-              <dd className="text-right font-medium">{usd.format(tip.projected)}</dd>
-            </dl>
+            {/* same look as the shadcn chart tooltip: a heading, then one row per value with a colour indicator */}
+            <div className="font-medium">{tip.item.service}</div>
+            <div className="grid gap-1.5">
+              {[
+                { label: "Current (so far)", value: tip.item.current, indicator: <span className="h-2.5 w-2.5 shrink-0 rounded-[2px]" style={{ backgroundColor: tip.color }} /> },
+                { label: `Average (${MONTHLY_HISTORY_MONTHS} mo)`, value: tip.item.average, indicator: <span className="h-2.5 w-0.5 shrink-0 bg-foreground" /> },
+                { label: "Projected", value: tip.projected, indicator: <span className="h-2.5 w-2.5 shrink-0 rounded-[2px]" style={{ backgroundColor: tip.color, opacity: 0.3 }} /> },
+              ].map((r) => (
+                <div key={r.label} className="flex w-full items-center gap-2">
+                  {r.indicator}
+                  <div className="flex flex-1 items-center justify-between gap-4 leading-none">
+                    <span className="text-muted-foreground">{r.label}</span>
+                    <span className="font-mono font-medium text-foreground tabular-nums">{usd.format(r.value)}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
         )}
       </div>
