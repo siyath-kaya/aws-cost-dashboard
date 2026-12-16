@@ -1,8 +1,10 @@
 "use client"
 
-import { useEffect, useId, useRef, useState } from "react"
+import { useId } from "react"
+import { Area, CartesianGrid, ComposedChart, Line, ReferenceLine, XAxis, YAxis } from "recharts"
 import { DailyCost } from "@/lib/types"
 import { useInView } from "@/lib/useInView"
+import { ChartContainer, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart"
 
 interface MonthTrendChartProps {
   days: DailyCost[] // daily cost from the 1st of the month through the selected day
@@ -13,15 +15,10 @@ interface MonthTrendChartProps {
 const usd = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 })
 const usd2 = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" })
 
-const PAD = { l: 52, r: 16, t: 14, b: 24 }
-const SKY = "#0284c7" // sky-600: cumulative cost
+const SKY = "#0284c7" // sky-600: loading placeholder
 const RED = "#dc2626" // red-600: limit
-const AMBER = "#d97706" // amber-600: trend
 
-// Rounded so server and browser render identical SVG attributes (no hydration mismatch).
-const r = (n: number) => Math.round(n * 100) / 100
-
-const compact = (v: number) => (v >= 1000 ? `$${r(v / 1000)}k` : `$${Math.round(v)}`)
+const compact = (v: number) => (v >= 1000 ? `$${Math.round(v / 100) / 10}k` : `$${Math.round(v)}`)
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"]
 
@@ -38,42 +35,19 @@ function linearTrend(points: { day: number; total: number }[]) {
   return { at: (day: number) => Math.max(0, intercept + slope * day) }
 }
 
-// Cumulative infra cost across the month, with a dashed line at the monthly limit and a linear trend
-// line (least squares through the cumulative cost) extended to the last day of the month. Fills
-// whatever box it is given: the SVG is drawn at the box's pixel size so text and strokes never stretch.
+// Chart colours come from the --chart-N theme variables.
+const config = {
+  total: { label: "Cumulative cost", color: "var(--chart-1)" },
+  trend: { label: "Trend", color: "var(--chart-2)" },
+} satisfies ChartConfig
+
+// Cumulative infra cost across the month as a gradient-filled area chart (shadcn chart on Recharts), with a
+// dashed reference line at the monthly limit and a linear trend line (least squares through the cumulative
+// cost) extended to the last day of the month. Mounted once it scrolls into view so the draw-in animation
+// plays: the area first, then the trend line.
 export function MonthTrendChart({ days, selectedDate, limit }: MonthTrendChartProps) {
-  const [viewRef, inView] = useInView<HTMLDivElement>()
-  const boxRef = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ w: 0, h: 0 })
-  const [painted, setPainted] = useState(false)
-  const uid = useId()
-
-  useEffect(() => {
-    const el = boxRef.current
-    if (!el) return
-    const ro = new ResizeObserver(([entry]) => {
-      setSize({ w: Math.round(entry.contentRect.width), h: Math.round(entry.contentRect.height) })
-    })
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-
-  // The SVG only exists once the box has been measured. On a wide screen the card is already in view by
-  // then, so without this the elements would first render in their final state and never transition.
-  // Wait until the starting (hidden) state has actually been painted, then let the animations run.
-  const measured = size.w > 0 && size.h > 0
-  useEffect(() => {
-    if (!measured || painted) return
-    let second = 0
-    const first = requestAnimationFrame(() => {
-      second = requestAnimationFrame(() => setPainted(true))
-    })
-    return () => {
-      cancelAnimationFrame(first)
-      cancelAnimationFrame(second)
-    }
-  }, [measured, painted])
-  const ready = inView && painted
+  const [viewRef, ready] = useInView<HTMLDivElement>()
+  const gradientId = useId().replace(/:/g, "")
 
   const [year, month] = selectedDate.split("-").map(Number)
   const daysInMonth = new Date(Date.UTC(year, month, 0)).getUTCDate()
@@ -86,23 +60,21 @@ export function MonthTrendChart({ days, selectedDate, limit }: MonthTrendChartPr
   const trend = linearTrend(points)
   const trendEnd = trend ? trend.at(daysInMonth) : null
 
+  // One row per day of the month: the cumulative cost exists up to the selected day, the trend for every day.
+  const rows = Array.from({ length: daysInMonth }, (_, i) => {
+    const day = i + 1
+    const p = points[i]
+    return {
+      day,
+      total: p ? Math.round(p.total * 100) / 100 : null,
+      trend: trend ? Math.round(trend.at(day) * 100) / 100 : null,
+    }
+  })
+
   const yMax = Math.max(limit, total, trendEnd ?? 0) * 1.1 || 1
-  const { w: W, h: H } = size
-  const plotW = W - PAD.l - PAD.r
-  const plotH = H - PAD.t - PAD.b
-  const x = (day: number) => r(PAD.l + ((day - 1) / (daysInMonth - 1)) * plotW)
-  const y = (v: number) => r(PAD.t + (1 - v / yMax) * plotH)
-
-  const line = points.map((p, i) => `${i === 0 ? "M" : "L"} ${x(p.day)} ${y(p.total)}`).join(" ")
-  const last = points[points.length - 1]
-  const area = last ? `${line} L ${x(last.day)} ${y(0)} L ${x(1)} ${y(0)} Z` : ""
-
-  const yTicks = [0, 1, 2, 3, 4].map((k) => (yMax * k) / 4)
-  // 1, 5, 10, ... and the last day; drop a multiple of 5 that would crowd the last label.
   const xTicks = [1, ...Array.from({ length: Math.floor(daysInMonth / 5) }, (_, i) => (i + 1) * 5), daysInMonth].filter(
     (d, i, a) => a.indexOf(d) === i && (d === 1 || d === daysInMonth || daysInMonth - d >= 3),
   )
-  const limitY = y(limit)
   const pctOfLimit = limit > 0 ? Math.round((total / limit) * 100) : 0
   const trendOver = trendEnd !== null && trendEnd > limit
 
@@ -122,147 +94,77 @@ export function MonthTrendChart({ days, selectedDate, limit }: MonthTrendChartPr
         </p>
       </div>
 
-      {/* The SVG is absolutely positioned so its size never feeds back into the box's size. */}
-      <div ref={boxRef} className="relative min-h-[140px] flex-1">
-        {W > 0 && H > 0 && (
-          <svg
-            width={W}
-            height={H}
-            viewBox={`0 0 ${W} ${H}`}
-            className="absolute inset-0"
-            role="img"
-            aria-label={`Cumulative infra cost for ${MONTHS[month - 1]} ${year}: ${usd2.format(total)} against a limit of ${usd.format(limit)}`}
-          >
-            {/* Everything animates once the chart scrolls into view, in sequence: axes fade in, the limit
-                line sweeps across, the cost line and its area are revealed left to right, the end marker
-                pops in, and finally the trend line sweeps across. Reveals clip the drawing with a rect
-                that scales from the left, so dashes and the area stay in step with the line. */}
-            <defs>
-              {[
-                { id: "limit", delay: 200, duration: 900 },
-                { id: "cost", delay: 450, duration: 1300 },
-                { id: "trend", delay: 1300, duration: 1000 },
-              ].map((c) => (
-                <clipPath key={c.id} id={`${uid}-${c.id}`}>
-                  <rect
-                    x={PAD.l - 6}
-                    y={0}
-                    width={W - PAD.l + 6}
-                    height={H}
-                    className="transition-transform ease-out motion-reduce:transition-none"
-                    style={{
-                      transformBox: "fill-box",
-                      transformOrigin: "left center",
-                      transform: `scaleX(${ready ? 1 : 0})`,
-                      transitionDuration: `${c.duration}ms`,
-                      transitionDelay: `${c.delay}ms`,
-                    }}
-                  />
-                </clipPath>
-              ))}
-            </defs>
-
-            {/* horizontal grid + y labels (fade in, top to bottom) */}
-            {yTicks.map((v, i) => (
-              <g
-                key={v}
-                opacity={ready ? 1 : 0}
-                className="transition-opacity duration-500 motion-reduce:transition-none"
-                style={{ transitionDelay: `${(yTicks.length - 1 - i) * 70}ms` }}
-              >
-                <line x1={PAD.l} x2={W - PAD.r} y1={y(v)} y2={y(v)} stroke="currentColor" strokeOpacity={0.1} />
-                <text x={PAD.l - 8} y={y(v)} textAnchor="end" dominantBaseline="middle" className="fill-muted-foreground text-[10px] tabular-nums">
-                  {compact(v)}
-                </text>
-              </g>
-            ))}
-            {/* x labels (day of month) */}
-            {xTicks.map((d, i) => (
-              <text
-                key={d}
-                x={x(d)}
-                y={H - 6}
-                textAnchor="middle"
-                opacity={ready ? 1 : 0}
-                className="fill-muted-foreground text-[10px] tabular-nums transition-opacity duration-500 motion-reduce:transition-none"
-                style={{ transitionDelay: `${150 + i * 60}ms` }}
-              >
-                {d === 1 ? `${MONTHS[month - 1]} 1` : d}
-              </text>
-            ))}
-
-            {/* limit: higher daily limit x 30 */}
-            <g clipPath={`url(#${uid}-limit)`}>
-              <line x1={PAD.l} x2={W - PAD.r} y1={limitY} y2={limitY} stroke={RED} strokeWidth={1.5} strokeDasharray="6 4" />
-            </g>
-            <text
-              x={PAD.l + 6}
-              y={limitY - 5}
-              textAnchor="start"
-              fill={RED}
-              opacity={ready ? 1 : 0}
-              className="text-[10px] font-medium tabular-nums transition-opacity duration-500 motion-reduce:transition-none"
-              style={{ transitionDelay: "900ms" }}
+      <div className="relative min-h-[140px] flex-1">
+        <div className="absolute inset-0">
+          {ready && (
+            <ChartContainer
+              config={config}
+              className="aspect-auto h-full w-full"
+              role="img"
+              aria-label={`Cumulative infra cost for ${MONTHS[month - 1]} ${year}: ${usd2.format(total)} against a limit of ${usd.format(limit)}`}
             >
-              Limit {usd.format(limit)}
-            </text>
-
-            {/* cumulative cost: area and line revealed together, then the end marker pops in */}
-            {last && (
-              <>
-                <g clipPath={`url(#${uid}-cost)`}>
-                  <path d={area} fill={SKY} fillOpacity={0.15} />
-                  <path d={line} fill="none" stroke={SKY} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
-                </g>
-                <g
-                  className="transition-[transform,opacity] duration-500 ease-out motion-reduce:transition-none"
-                  style={{
-                    transformBox: "fill-box",
-                    transformOrigin: "center",
-                    transform: `scale(${ready ? 1 : 0})`,
-                    opacity: ready ? 1 : 0,
-                    transitionDelay: "1650ms",
-                  }}
-                >
-                  {/* soft ping ring, then the dot */}
-                  <circle
-                    cx={x(last.day)}
-                    cy={y(last.total)}
-                    r={5}
-                    fill={SKY}
-                    opacity={0.5}
-                    className="animate-ping motion-reduce:animate-none"
-                    style={{ transformBox: "fill-box", transformOrigin: "center" }}
+              <ComposedChart data={rows} margin={{ top: 14, right: 16, bottom: 0, left: 0 }}>
+                <defs>
+                  <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="var(--color-total)" stopOpacity={0.8} />
+                    <stop offset="95%" stopColor="var(--color-total)" stopOpacity={0.1} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid vertical={false} />
+                <XAxis dataKey="day" ticks={xTicks} tickLine={false} axisLine={false} tickMargin={8} tickFormatter={(d: number) => (d === 1 ? `${MONTHS[month - 1]} 1` : String(d))} />
+                <YAxis domain={[0, yMax]} tickCount={5} width={48} tickLine={false} axisLine={false} tickFormatter={compact} />
+                <ChartTooltip
+                  cursor={false}
+                  content={
+                    <ChartTooltipContent
+                      labelFormatter={(label) => `${MONTHS[month - 1]} ${label}`}
+                      formatter={(value) => usd2.format(Number(value))}
+                    />
+                  }
+                />
+                <Area
+                  dataKey="total"
+                  type="natural"
+                  fill={`url(#${gradientId})`}
+                  fillOpacity={0.4}
+                  stroke="var(--color-total)"
+                  strokeWidth={2}
+                  connectNulls={false}
+                  animationBegin={300}
+                  animationDuration={1300}
+                />
+                <ReferenceLine
+                  y={limit}
+                  stroke={RED}
+                  strokeWidth={1.5}
+                  strokeDasharray="6 4"
+                  label={{ value: `Limit ${usd.format(limit)}`, position: "insideTopLeft", fill: RED, fontSize: 10 }}
+                />
+                {trend && (
+                  <Line
+                    dataKey="trend"
+                    type="linear"
+                    stroke="var(--color-trend)"
+                    strokeWidth={1.75}
+                    dot={false}
+                    activeDot={false}
+                    animationBegin={1300}
+                    animationDuration={1000}
                   />
-                  <circle cx={x(last.day)} cy={y(last.total)} r={4} fill={SKY} stroke="var(--card)" strokeWidth={2} />
-                </g>
-              </>
-            )}
-
-            {/* trend: least-squares line through the data, carried on to the last day of the month */}
-            {trend && trendEnd !== null && (
-              <g clipPath={`url(#${uid}-trend)`}>
-                <line x1={x(1)} y1={y(trend.at(1))} x2={x(daysInMonth)} y2={y(trendEnd)} stroke={AMBER} strokeWidth={1.75} strokeLinecap="round" />
-              </g>
-            )}
-
-            {/* per-day hover targets with native tooltips */}
-            {points.map((p) => (
-              <rect key={p.date} x={r(x(p.day) - plotW / daysInMonth / 2)} y={PAD.t} width={r(plotW / daysInMonth)} height={plotH} fill="transparent">
-                <title>{`${MONTHS[month - 1]} ${p.day}: ${usd2.format(p.total)} total (${usd2.format(p.daily)} that day)`}</title>
-              </rect>
-            ))}
-          </svg>
-        )}
+                )}
+              </ComposedChart>
+            </ChartContainer>
+          )}
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-1 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-0.5 w-4 rounded" style={{ background: SKY }} />
+          <span className="h-0.5 w-4 rounded" style={{ background: "var(--chart-1)" }} />
           Cumulative infra cost
         </span>
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-0.5 w-4 rounded" style={{ background: AMBER }} />
+          <span className="h-0.5 w-4 rounded" style={{ background: "var(--chart-2)" }} />
           Trend
         </span>
         <span className="inline-flex items-center gap-1.5">

@@ -27,6 +27,9 @@
   --border: var(--color-zinc-200);
   --input: var(--color-zinc-200);
   --ring: var(--color-sky-600);
+  --chart-1: var(--color-sky-600);
+  --chart-2: var(--color-amber-600);
+  --chart-3: var(--color-red-600);
   --radius: 0.5rem;
 }
 
@@ -53,6 +56,9 @@
   --border: var(--color-zinc-800);
   --input: var(--color-zinc-700);
   --ring: var(--color-sky-500);
+  --chart-1: var(--color-sky-500);
+  --chart-2: var(--color-amber-500);
+  --chart-3: var(--color-red-500);
 }
 
 @theme inline {

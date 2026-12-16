@@ -4,7 +4,6 @@ import { useEffect, useState } from "react"
 import { RefreshCw, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ClaudeLogo } from "@/components/ClaudeLogo"
 import { Finding, Insights, bySavingsDesc, totalSavings } from "@/lib/insights"
@@ -108,8 +107,7 @@ export function InsightsCard() {
   const monthly = totalSavings(findings)
 
   return (
-    <Card>
-      <CardContent className="space-y-4 py-4">
+    <section className="space-y-4">
         <div className="relative flex flex-col items-center gap-1 text-center">
           <h2 className="text-xl font-semibold tracking-tight">Insights</h2>
           <p className="flex items-center gap-2 text-sm text-muted-foreground">
@@ -175,7 +173,6 @@ export function InsightsCard() {
             {clearError && <p className="text-xs text-destructive">Could not clear the insights. Try again.</p>}
           </>
         )}
-      </CardContent>
-    </Card>
+    </section>
   )
 }

@@ -137,14 +137,10 @@ export default function Dashboard() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>Top {TOP_SERVICES_COUNT} AWS Services on {format(selectedDate, "PPP")}</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <TopServicesCards services={topServices} isLoading={isLoading} />
-          </CardContent>
-        </Card>
+        <section className="space-y-4">
+          <h2 className="text-base leading-snug font-medium">Top {TOP_SERVICES_COUNT} AWS Services on {format(selectedDate, "PPP")}</h2>
+          <TopServicesCards services={topServices} isLoading={isLoading} />
+        </section>
 
         <Card>
           <CardHeader>
