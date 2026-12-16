@@ -35,8 +35,8 @@ export default function DashboardPage() {
           <div className="rounded-md bg-destructive/10 border border-destructive/20 p-4 text-destructive">{error}</div>
         )}
 
-        <div className="grid gap-6 md:grid-cols-2 lg:grid-cols-4">
-          <Card>
+        <div className="grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+          <Card className="min-w-0">
             <CardContent className="space-y-6 px-5 py-4">
               {[
                 { label: "Infra cost", platform: "AWS Infra", limits: dailyLimits(gauges, "infra", billingDate) },
@@ -58,7 +58,7 @@ export default function DashboardPage() {
 
           {/* The pod card and the chart share the height of the gauge card, so the pod card is about half
               of what it was and the chart sits below it. */}
-          <div className="flex flex-col gap-6 md:col-span-1 lg:col-span-3">
+          <div className="flex min-w-0 flex-col gap-6 md:col-span-1 lg:col-span-3">
             <PodStatusCard className="flex-1" />
             <Card className="flex-1">
               <CardContent className="flex min-h-[250px] flex-1 flex-col">

@@ -80,18 +80,19 @@ export default function Dashboard() {
   return (
     <div className="p-6">
       <div className="max-w-7xl mx-auto space-y-6">
-        <div className="flex items-center justify-between">
+        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
             <h1 className="text-3xl font-bold tracking-tight">Infra Costs</h1>
             <p className="text-muted-foreground mt-1">
               Daily cost monitoring for AWS
             </p>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-4">
             <DatePicker
               value={selectedDate}
               onChange={handleDateChange}
               placeholder="Select billing date"
+              className="w-full md:w-[280px]"
             />
             <Button onClick={handleRefresh} disabled={isLoading} variant="outline">
               <RefreshCw data-icon="inline-start" className={isLoading ? "animate-spin" : ""} />

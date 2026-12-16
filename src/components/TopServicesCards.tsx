@@ -6,6 +6,7 @@ import { DailyCost, ServiceCost, TOP_SERVICES_COUNT } from "@/lib/types"
 import { Card, CardContent } from "@/components/ui/card"
 import { CostSparkline } from "@/components/CostSparkline"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Carousel, CarouselContent, CarouselItem, CarouselNext, CarouselPrevious, type CarouselApi } from "@/components/ui/carousel"
 
 interface TopServicesCardsProps {
   services: ServiceCost[]
@@ -34,7 +35,75 @@ export function TopServicesCards({ services, isLoading }: TopServicesCardsProps)
     return <p className="text-sm text-muted-foreground">No service costs found for this day.</p>
   }
 
-  return <ServiceGrid services={services} />
+  return (
+    <>
+      {/* phones: a swipeable carousel, one card per slide; sm and up: the grid */}
+      <ServiceCarousel services={services} />
+      <ServiceGrid services={services} />
+    </>
+  )
+}
+
+// Mobile view: one card per slide (swipe or use the arrows). Tapping a card expands it in place, since there are
+// no neighbours to float over.
+function ServiceCarousel({ services }: { services: ServiceCost[] }) {
+  const [api, setApi] = useState<CarouselApi>()
+  const [current, setCurrent] = useState(0)
+  const [open, setOpen] = useState<number | null>(null)
+
+  useEffect(() => {
+    if (!api) return
+    const onSelect = () => {
+      setCurrent(api.selectedScrollSnap())
+      setOpen(null)
+    }
+    api.on("select", onSelect)
+    return () => {
+      api.off("select", onSelect)
+    }
+  }, [api])
+
+  return (
+    <div className="sm:hidden">
+      <Carousel setApi={setApi} opts={{ align: "start" }} aria-label="Top AWS services">
+        <CarouselContent>
+          {services.map((s, i) => {
+            const isOpen = open === i
+            const toggle = () => setOpen(isOpen ? null : i)
+            return (
+              <CarouselItem key={s.service}>
+                <ServiceCard
+                  s={s}
+                  rank={i + 1}
+                  color={ACCENTS[i % ACCENTS.length]}
+                  delay={0}
+                  expanded={isOpen}
+                  className="cursor-pointer"
+                  role="button"
+                  tabIndex={0}
+                  aria-expanded={isOpen}
+                  onClick={toggle}
+                  onKeyDown={(e: React.KeyboardEvent) => {
+                    if (e.key === "Enter" || e.key === " ") {
+                      e.preventDefault()
+                      toggle()
+                    }
+                  }}
+                />
+              </CarouselItem>
+            )
+          })}
+        </CarouselContent>
+        <div className="mt-3 flex items-center justify-between">
+          <CarouselPrevious className="static translate-y-0" />
+          <span className="text-xs text-muted-foreground tabular-nums" aria-live="polite">
+            {current + 1} / {services.length}
+          </span>
+          <CarouselNext className="static translate-y-0" />
+        </div>
+      </Carousel>
+    </div>
+  )
 }
 
 // Anchors the enlarged card to the side of its grid cell that has room, per breakpoint
@@ -84,7 +153,7 @@ function ServiceGrid({ services }: { services: ServiceCost[] }) {
   }, [open])
 
   return (
-    <div ref={gridRef} className={grid}>
+    <div ref={gridRef} className="hidden gap-4 sm:grid sm:grid-cols-2 lg:grid-cols-5">
       {services.map((s, i) => {
         const color = ACCENTS[i % ACCENTS.length]
         const isOpen = open === i
