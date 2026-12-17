@@ -2,20 +2,20 @@ import { execFile } from "node:child_process";
 import { MAX_MONITORS, MonitorInput, MonitorResult, PodMonitor, interpretKubectl, validateMonitorInput } from "./k8s";
 
 // Node-only. Runs the local `kubectl` with the local kubeconfig (KUBECONFIG, or ~/.kube/config).
-// Two commands only, both read-only; arguments are passed as an array, never through a shell.
+// A few fixed read-only commands (pods, contexts, deployments); arguments are passed as an array, never through a shell.
 
 const TIMEOUT_MS = 15_000;
 
-interface KubectlOutput {
+export interface KubectlOutput {
   code: number | string | null;
   stdout: string;
   stderr: string;
   timedOut: boolean;
 }
 
-function runKubectl(args: string[]): Promise<KubectlOutput> {
+export function runKubectl(args: string[], opts: { timeoutMs?: number; maxBuffer?: number } = {}): Promise<KubectlOutput> {
   return new Promise((resolve) => {
-    execFile("kubectl", args, { timeout: TIMEOUT_MS, maxBuffer: 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
+    execFile("kubectl", args, { timeout: opts.timeoutMs ?? TIMEOUT_MS, maxBuffer: opts.maxBuffer ?? 1024 * 1024, windowsHide: true }, (err, stdout, stderr) => {
       const e = err as (NodeJS.ErrnoException & { killed?: boolean }) | null;
       resolve({ code: e ? (e.code ?? 1) : 0, stdout: String(stdout), stderr: String(stderr), timedOut: !!e?.killed });
     });

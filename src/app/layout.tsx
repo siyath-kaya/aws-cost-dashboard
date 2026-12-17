@@ -3,6 +3,7 @@ import { Noto_Sans, Ubuntu_Mono } from "next/font/google";
 import Script from "next/script";
 import { DashboardProvider } from "@/components/DashboardProvider";
 import { Sidebar } from "@/components/Sidebar";
+import { ThemeSync } from "@/components/ThemeSync";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import "./globals.css";
 
@@ -44,6 +45,7 @@ export default function RootLayout({
         {/* A plain <script> in a component triggers a React 19 warning; next/script's beforeInteractive
             puts this in the server HTML so the theme is set before first paint. */}
         <Script id="theme-init" strategy="beforeInteractive" dangerouslySetInnerHTML={{ __html: themeScript }} />
+        <ThemeSync />
         <TooltipProvider>
           <div className="flex min-h-screen flex-col md:flex-row">
             <Sidebar />

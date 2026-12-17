@@ -44,6 +44,8 @@ export interface MonitorInput {
 }
 
 // Returns a human-readable problem, or null when the input is acceptable.
+export const isValidContext = (context: string) => CONTEXT_RE.test(context);
+
 export function validateMonitorInput(m: MonitorInput): string | null {
   if (!NAMESPACE_RE.test(m.namespace)) return "Namespace must be lowercase letters, digits and dashes (e.g. production).";
   if (!CONTEXT_RE.test(m.context)) return "Context name contains characters a kubeconfig context can't have.";

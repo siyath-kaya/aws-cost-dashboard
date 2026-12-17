@@ -3,14 +3,22 @@
 import { useEffect, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
-import { Cloud, Settings, BrainCircuit, LayoutDashboard, Menu, Server, X } from "lucide-react"
+import { Boxes, Cloud, Settings, BrainCircuit, LayoutDashboard, Menu, Server, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { ThemeToggle } from "@/components/ThemeToggle"
 
-const links = [
+interface NavLink {
+  href: string
+  label: string
+  icon: typeof Server
+  children?: { href: string; label: string }[] // sub-links, shown indented under the link
+}
+
+const links: NavLink[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/infra", label: "Infra Costs", icon: Server },
   { href: "/bedrock", label: "Bedrock Usage", icon: BrainCircuit },
+  { href: "/eks", label: "Clusters", icon: Boxes, children: [{ href: "/eks/images", label: "Images" }] },
   { href: "/settings", label: "Settings", icon: Settings },
 ]
 
@@ -34,24 +42,49 @@ function SidebarContent({ pathname, onClose }: { pathname: string; onClose?: () 
       </div>
 
       <nav className="flex flex-1 flex-col gap-1 px-2">
-        {links.map(({ href, label, icon: Icon }) => {
-          const active = href === "/" ? pathname === "/" : pathname.startsWith(href)
+        {links.map(({ href, label, icon: Icon, children }) => {
+          const inSection = href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`)
+          const childActive = children?.some((c) => pathname === c.href || pathname.startsWith(`${c.href}/`)) ?? false
+          // A link with sub-links is highlighted only on its own page; on a sub-page just the sub-link is.
+          const active = inSection && !childActive
           return (
-            <Link
-              key={href}
-              href={href}
-              onClick={onClose}
-              aria-current={active ? "page" : undefined}
-              className={cn(
-                "flex items-center gap-3 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors",
-                active
-                  ? "bg-muted text-foreground"
-                  : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
-              )}
-            >
-              <Icon className="h-4 w-4" />
-              {label}
-            </Link>
+            <div key={href} className="flex flex-col gap-1">
+              <Link
+                href={href}
+                onClick={onClose}
+                aria-current={active ? "page" : undefined}
+                className={cn(
+                  "flex items-center gap-3 whitespace-nowrap rounded-md px-3 py-2 text-sm font-medium transition-colors",
+                  active
+                    ? "bg-muted text-foreground"
+                    : childActive
+                      ? "text-foreground"
+                      : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                )}
+              >
+                <Icon className="h-4 w-4" />
+                {label}
+              </Link>
+              {children?.map((c) => {
+                const childIsActive = pathname === c.href || pathname.startsWith(`${c.href}/`)
+                return (
+                  <Link
+                    key={c.href}
+                    href={c.href}
+                    onClick={onClose}
+                    aria-current={childIsActive ? "page" : undefined}
+                    className={cn(
+                      "ml-6 flex items-center whitespace-nowrap rounded-md border-l py-1.5 pl-4 pr-3 text-sm font-medium transition-colors",
+                      childIsActive
+                        ? "border-foreground bg-muted text-foreground"
+                        : "text-muted-foreground hover:bg-muted/50 hover:text-foreground"
+                    )}
+                  >
+                    {c.label}
+                  </Link>
+                )
+              })}
+            </div>
           )
         })}
       </nav>
