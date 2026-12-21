@@ -16,17 +16,19 @@ Data loaded on a page stays cached while you move between pages until you refres
 
 ## Kubernetes pod monitors
 
-On **Settings**, add resources one at a time with a kubeconfig **context**, a **namespace** and a **label selector** (plus an optional display name). The Dashboard's **Pod status** card then runs, for each one, using the kubeconfig on the machine running the dashboard:
+On **Settings**, add resources one at a time with a kubeconfig **context**, a **namespace** and a **label selector** (plus an optional display name). The Dashboard's **Pod status** card then checks each one, using the kubeconfig on the machine running the dashboard. Monitors are answered from one call per context and namespace, not one per monitor:
 
 ```bash
-kubectl get pods -n <namespace> --context <context> -l <label>
+kubectl get pods -n <namespace> --context <context> -o json
 ```
 
-- `No resources found in <namespace> namespace` means the resource is **Down**.
-- Otherwise each pod's status and age are shown. **Up** means every pod is `Running` and fully ready; anything else (CrashLoopBackOff, Pending, 0/1 ready) is **Degraded**. If kubectl itself fails (unknown context, unreachable cluster, not installed) the card shows **Unavailable** with kubectl's message.
-- It refreshes every minute and has a refresh button. The context field suggests the contexts found in your kubeconfig.
+The label selectors (`app=x`, `app in (a,b)`, `!key`, comma-joined, ...) are applied to that list by the dashboard. The answer is cached on the server for 20 seconds (10 for a failure) and shared, so several monitors in a namespace, and several open tabs, cost one kubectl run per interval. The card sends its monitors one request at a time and shows each tile as soon as its answer arrives.
 
-`kubectl` must be on the PATH of the machine running `npm run dev`, and its kubeconfig (`KUBECONFIG` or `~/.kube/config`) must have the contexts you use. For EKS this also needs the AWS CLI and credentials available to that process. Only the two read-only commands `get pods` and `config get-contexts` are ever run, with arguments validated and passed without a shell; the API refuses cross-origin requests. Run the dashboard only on a machine you trust (not a shared or public host), since it uses your cluster credentials.
+- No pod matching the selector means the resource is **Down** (`No resources found in <namespace> namespace.`).
+- Otherwise each pod's status and age are shown, worked out the way kubectl does (CrashLoopBackOff, Init:..., Terminating, ...). **Up** means every pod is `Running` and fully ready; anything else is **Degraded**. If kubectl itself fails (unknown context, unreachable cluster, not installed) the card shows **Unavailable** with kubectl's message.
+- It refreshes every minute while the tab is visible (and straight away when you come back to a stale tab). The refresh button skips the cache. The context field suggests the contexts found in your kubeconfig.
+
+`kubectl` must be on the PATH of the machine running `npm run dev`, and its kubeconfig (`KUBECONFIG` or `~/.kube/config`) must have the contexts you use. For EKS this also needs the AWS CLI and credentials available to that process. Only a few read-only commands (`get pods`, `get deploy`, `config get-contexts`) are ever run, with arguments validated and passed without a shell; the API refuses cross-origin requests. Run the dashboard only on a machine you trust (not a shared or public host), since it uses your cluster credentials.
 
 ## MCP server (Claude integration)
 

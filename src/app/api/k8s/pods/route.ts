@@ -4,8 +4,9 @@ import { MAX_MONITORS } from "@/lib/k8s";
 
 export const dynamic = "force-dynamic";
 
-// Runs `kubectl get pods -n <namespace> --context <context> -l <label>` for each monitor, using the
-// kubeconfig on this machine, and reports the state, status and age of the pods it finds.
+// Reports the state, status and age of the pods each monitor selects, using the kubeconfig on this machine.
+// One `kubectl get pods -n <namespace> --context <context> -o json` serves all monitors of a namespace and is
+// cached for a few seconds; `fresh: true` (the refresh button) skips the cache.
 export async function POST(request: NextRequest) {
   if (!isSameOrigin(request)) return NextResponse.json({ error: "Cross-origin requests are not allowed" }, { status: 403 });
   // Requiring JSON forces a CORS preflight for other sites, which this app never answers.
@@ -13,7 +14,7 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Send application/json" }, { status: 415 });
   }
 
-  let body: { monitors?: unknown };
+  let body: { monitors?: unknown; fresh?: unknown };
   try {
     body = await request.json();
   } catch {
@@ -30,6 +31,6 @@ export async function POST(request: NextRequest) {
     label: String(m?.label ?? ""),
   }));
 
-  const data = await checkAllPods(monitors);
+  const data = await checkAllPods(monitors, { fresh: body.fresh === true });
   return NextResponse.json({ data });
 }

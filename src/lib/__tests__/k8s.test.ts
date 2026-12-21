@@ -1,39 +1,84 @@
 import { describe, expect, it } from "vitest";
-import { ageToSeconds, formatUptime, interpretKubectl, parsePodTable, validateMonitorInput } from "../k8s";
+import { ageToSeconds, formatAge, formatUptime, interpretPods, matchesSelector, parseSelector, podInfoFromJson, validateMonitorInput } from "../k8s";
 
-const TABLE = `NAME                         READY   STATUS    RESTARTS   AGE
-web-7d9f8b6c5-abcde          1/1     Running   0          118m
-web-7d9f8b6c5-fghij          1/1     Running   2 (5m ago) 2d3h
-`;
+const NOW = Date.parse("2026-12-01T12:00:00Z");
+const pod = (name: string, labels: Record<string, string>, extra: Record<string, unknown> = {}) => ({
+  metadata: { name, labels, creationTimestamp: "2026-12-01T10:02:00Z" }, // 118 minutes before NOW
+  spec: { containers: [{ name: "app" }] },
+  status: { phase: "Running", containerStatuses: [{ ready: true, restartCount: 0, state: { running: {} } }] },
+  ...extra,
+});
+const monitor = { namespace: "prod", context: "c", label: "app=web" };
 
-describe("parsePodTable", () => {
-  it("reads status and age per pod", () => {
-    const pods = parsePodTable(TABLE);
-    expect(pods).toHaveLength(2);
-    expect(pods[0]).toEqual({ name: "web-7d9f8b6c5-abcde", ready: "1/1", status: "Running", restarts: "0", age: "118m" });
-    expect(pods[1]).toMatchObject({ restarts: "2 (5m ago)", age: "2d3h" });
+describe("parseSelector / matchesSelector", () => {
+  const labels = { app: "web", tier: "frontend", env: "prod" };
+  const match = (selector: string) => matchesSelector(labels, parseSelector(selector)!);
+  it("supports equality, inequality, existence and set selectors", () => {
+    expect(match("app=web")).toBe(true);
+    expect(match("app==web")).toBe(true);
+    expect(match("app=api")).toBe(false);
+    expect(match("app!=api")).toBe(true);
+    expect(match("app!=web")).toBe(false);
+    expect(match("tier")).toBe(true);
+    expect(match("nope")).toBe(false);
+    expect(match("!nope")).toBe(true);
+    expect(match("!tier")).toBe(false);
+    expect(match("app in (web,api)")).toBe(true);
+    expect(match("app in (api,db)")).toBe(false);
+    expect(match("app notin (api,db)")).toBe(true);
+    expect(match("app notin (web)")).toBe(false);
   });
-  it("returns [] when there is no table", () => {
-    expect(parsePodTable("")).toEqual([]);
-    expect(parsePodTable("No resources found in prod namespace.")).toEqual([]);
+  it("needs every comma-separated requirement, commas inside parentheses stay together", () => {
+    expect(match("app=web,tier=frontend")).toBe(true);
+    expect(match("app=web,tier=backend")).toBe(false);
+    expect(match("app in (web,api),env=prod")).toBe(true);
   });
-  it("handles Windows line endings", () => expect(parsePodTable(TABLE.replace(/\n/g, "\r\n"))).toHaveLength(2));
+  it("rejects selectors it can't read", () => {
+    expect(parseSelector("app = = web")).toBeNull();
+    expect(parseSelector("")).toBeNull();
+  });
 });
 
-describe("interpretKubectl", () => {
-  it("is down when kubectl says no resources were found (it prints this on stderr)", () => {
-    const r = interpretKubectl("", "No resources found in prod namespace.\n");
+describe("formatAge", () => {
+  it.each([[45, "45s"], [330, "5m30s"], [7080, "1h58m"], [183600, "2d3h"]])("%s seconds -> %s", (sec, text) => expect(formatAge(sec)).toBe(text));
+  it("works with formatUptime", () => expect(formatUptime(formatAge(7080))).toBe("1h 58m"));
+});
+
+describe("podInfoFromJson", () => {
+  it("reads name, readiness, status, restarts and age", () => {
+    const p = pod("web-1", { app: "web" }, { status: { phase: "Running", containerStatuses: [{ ready: true, restartCount: 2 }, { ready: false, restartCount: 1 }] }, spec: { containers: [{}, {}] } });
+    expect(podInfoFromJson(p, NOW)).toEqual({ name: "web-1", ready: "1/2", status: "Running", restarts: "3", age: "1h58m" });
+  });
+  it("shows what kubectl shows for failing and ending pods", () => {
+    const crash = pod("a", {}, { status: { phase: "Running", containerStatuses: [{ ready: false, restartCount: 5, state: { waiting: { reason: "CrashLoopBackOff" } } }] } });
+    expect(podInfoFromJson(crash, NOW).status).toBe("CrashLoopBackOff");
+    const initWaiting = pod("b", {}, { status: { phase: "Pending", initContainerStatuses: [{ state: { waiting: { reason: "ImagePullBackOff" } } }] } });
+    expect(podInfoFromJson(initWaiting, NOW).status).toBe("Init:ImagePullBackOff");
+    const ending = pod("c", {}, { metadata: { name: "c", deletionTimestamp: "2026-12-01T11:59:00Z", creationTimestamp: "2026-12-01T10:02:00Z" } });
+    expect(podInfoFromJson(ending, NOW).status).toBe("Terminating");
+    expect(podInfoFromJson(pod("d", {}, { status: { phase: "Pending" } }), NOW).status).toBe("Pending");
+  });
+});
+
+describe("interpretPods", () => {
+  it("keeps only the pods the selector matches", () => {
+    const r = interpretPods([pod("web-1", { app: "web" }), pod("api-1", { app: "api" })], monitor, NOW);
+    expect(r.state).toBe("up");
+    expect(r.pods.map((p) => p.name)).toEqual(["web-1"]);
+  });
+  it("is down, in kubectl's words, when nothing matches", () => {
+    const r = interpretPods([pod("api-1", { app: "api" })], monitor, NOW);
     expect(r.state).toBe("down");
     expect(r.message).toBe("No resources found in prod namespace.");
+    expect(interpretPods([], monitor, NOW).state).toBe("down");
   });
-  it("is up when every pod is Running and ready", () => expect(interpretKubectl(TABLE, "").state).toBe("up"));
-  it("is degraded when a pod is not healthy", () => {
-    const bad = TABLE.replace("Running   2 (5m ago)", "CrashLoopBackOff   2 (5m ago)");
-    expect(interpretKubectl(bad, "").state).toBe("degraded");
-    const notReady = TABLE.replace("1/1     Running   0 ", "0/1     Running   0 ");
-    expect(interpretKubectl(notReady, "").state).toBe("degraded");
+  it("is degraded when a matching pod is not running and ready", () => {
+    const bad = pod("web-2", { app: "web" }, { status: { phase: "Running", containerStatuses: [{ ready: false, restartCount: 0, state: { waiting: { reason: "CrashLoopBackOff" } } }] } });
+    expect(interpretPods([pod("web-1", { app: "web" }), bad], monitor, NOW).state).toBe("degraded");
+    const notReady = pod("web-3", { app: "web" }, { status: { phase: "Running", containerStatuses: [{ ready: false, restartCount: 0 }] } });
+    expect(interpretPods([notReady], monitor, NOW).state).toBe("degraded");
   });
-  it("is an error when the output is something else", () => expect(interpretKubectl("garbage", "").state).toBe("error"));
+  it("reports an unreadable selector as an error", () => expect(interpretPods([], { ...monitor, label: "a = = b" }, NOW).state).toBe("error"));
 });
 
 describe("validateMonitorInput", () => {

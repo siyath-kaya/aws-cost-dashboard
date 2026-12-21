@@ -1,6 +1,6 @@
 "use client"
 
-import { useEffect, useState } from "react"
+import { useEffect, useRef, useState } from "react"
 import Link from "next/link"
 import { ChevronDown, RefreshCw, Server } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -119,36 +119,64 @@ function MonitorTile({ monitor, result }: { monitor: PodMonitor; result?: Monito
 export function PodStatusCard({ className }: { className?: string }) {
   const monitors = usePodMonitors()
   const [results, setResults] = useState<Record<string, MonitorResult>>({})
-  const [error, setError] = useState<string | null>(null)
   const [refreshing, setRefreshing] = useState(false)
   const [tick, setTick] = useState(0)
+  const freshRef = useRef(false) // the next run skips the server's short-lived cache (set by the refresh button)
+  const lastRunRef = useRef(0)
 
+  // The monitors are checked as a queue, one request at a time in the order they were added. Each result is
+  // put on screen as soon as its request finishes, so a slow or unreachable cluster never holds up the tiles
+  // of the others (a tile shows a skeleton until its own result arrives).
   useEffect(() => {
     if (monitors.length === 0) return
     let cancelled = false
-    fetch("/api/k8s/pods", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ monitors }) })
-      .then((res) => {
+    const fresh = freshRef.current
+    freshRef.current = false
+    lastRunRef.current = Date.now()
+    const checkOne = async (monitor: PodMonitor): Promise<MonitorResult> => {
+      try {
+        const res = await fetch("/api/k8s/pods", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ monitors: [monitor], fresh }) })
         if (!res.ok) throw new Error("request failed")
-        return res.json()
-      })
-      .then((body: { data: MonitorResult[] }) => {
+        const body: { data: MonitorResult[] } = await res.json()
+        const result = body.data.find((r) => r.id === monitor.id)
+        if (!result) throw new Error("no result")
+        return result
+      } catch {
+        return { id: monitor.id, state: "error", pods: [], message: "Could not check the pods.", checkedAt: new Date().toISOString() }
+      }
+    }
+    const runQueue = async () => {
+      for (const monitor of monitors) {
+        const result = await checkOne(monitor)
         if (cancelled) return
-        setResults(Object.fromEntries(body.data.map((r) => [r.id, r])))
-        setError(null)
-      })
-      .catch(() => !cancelled && setError("Could not check the pods."))
-      .finally(() => !cancelled && setRefreshing(false))
+        setResults((prev) => ({ ...prev, [result.id]: result }))
+      }
+      setRefreshing(false)
+    }
+    runQueue()
     return () => {
       cancelled = true
     }
   }, [monitors, tick])
 
+  // Re-check every minute, but only while the tab is visible. Coming back to a tab that went stale while it
+  // was hidden checks straight away.
   useEffect(() => {
-    const t = setInterval(() => setTick((k) => k + 1), REFRESH_MS)
-    return () => clearInterval(t)
+    const t = setInterval(() => {
+      if (!document.hidden) setTick((k) => k + 1)
+    }, REFRESH_MS)
+    const onVisible = () => {
+      if (!document.hidden && Date.now() - lastRunRef.current >= REFRESH_MS) setTick((k) => k + 1)
+    }
+    document.addEventListener("visibilitychange", onVisible)
+    return () => {
+      clearInterval(t)
+      document.removeEventListener("visibilitychange", onVisible)
+    }
   }, [])
 
   const refresh = () => {
+    freshRef.current = true
     setRefreshing(true)
     setTick((k) => k + 1)
   }
@@ -178,7 +206,6 @@ export function PodStatusCard({ className }: { className?: string }) {
           </p>
         ) : (
           <>
-            {error && <p className="mb-3 text-sm text-destructive">{error}</p>}
             <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
               {monitors.map((m) => (
                 <MonitorTile key={m.id} monitor={m} result={results[m.id]} />

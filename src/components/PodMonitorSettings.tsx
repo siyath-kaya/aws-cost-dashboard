@@ -58,8 +58,8 @@ export function PodMonitorSettings() {
       <CardHeader>
         <CardTitle>Kubernetes pod monitors</CardTitle>
         <p className="text-sm text-muted-foreground">
-          The Dashboard runs <code className="font-mono">kubectl get pods -n &lt;namespace&gt; --context &lt;context&gt; -l &lt;label&gt;</code> for each
-          resource below, using the kubeconfig on this machine. No pods found means the resource is down.
+          The Dashboard runs <code className="font-mono">kubectl get pods -n &lt;namespace&gt; --context &lt;context&gt; -o json</code> once per namespace and
+          picks out the pods each resource below selects by its label, using the kubeconfig on this machine. No pods found means the resource is down.
         </p>
       </CardHeader>
       <CardContent className="space-y-6">

@@ -53,26 +53,6 @@ export function validateMonitorInput(m: MonitorInput): string | null {
   return null;
 }
 
-// Splits the table kubectl prints by the column positions in its header line, so "1 (5m ago)" in the
-// RESTARTS column stays in one piece. Returns [] when there is no table (e.g. "No resources found").
-export function parsePodTable(stdout: string): PodInfo[] {
-  const lines = stdout.split(/\r?\n/).filter((l) => l.trim() !== "");
-  const header = lines[0];
-  if (!header || !header.startsWith("NAME")) return [];
-
-  const cols = ["NAME", "READY", "STATUS", "RESTARTS", "AGE"].map((c) => ({ c, at: header.indexOf(c) }));
-  if (cols.some((c) => c.at < 0)) return [];
-
-  const slice = (line: string, i: number) => line.slice(cols[i].at, i + 1 < cols.length ? cols[i + 1].at : undefined).trim();
-  return lines.slice(1).map((line) => ({
-    name: slice(line, 0),
-    ready: slice(line, 1),
-    status: slice(line, 2),
-    restarts: slice(line, 3),
-    age: slice(line, 4).split(/\s+/)[0] ?? "",
-  }));
-}
-
 const UNIT_SECONDS: Record<string, number> = { y: 365 * 86400, d: 86400, h: 3600, m: 60, s: 1 };
 
 // kubectl prints ages like "45s", "5m30s", "118m", "5h30m", "3d4h", "2y100d".
@@ -97,15 +77,137 @@ const isHealthy = (p: PodInfo) => {
   return p.status === "Running" && have !== undefined && have === want;
 };
 
-// Decides the state from kubectl's output. The "No resources found" message goes to stderr, so both
-// streams are checked.
-export function interpretKubectl(stdout: string, stderr: string): { state: MonitorState; pods: PodInfo[]; message?: string } {
-  const pods = parsePodTable(stdout);
-  if (pods.length === 0) {
-    const text = `${stdout}\n${stderr}`;
-    const none = /No resources found/i.exec(text);
-    if (none) return { state: "down", pods: [], message: text.split("\n").find((l) => /No resources found/i.test(l))?.trim() };
-    return { state: "error", pods: [], message: "kubectl returned no pod table." };
+// ── Label selectors ─────────────────────────────────────────────────────────────
+// One `kubectl get pods -o json` per namespace serves every monitor in it, so the monitors' label selectors
+// are applied here instead of by kubectl (-l). Supports what kubectl does: key=value, key==value, key!=value,
+// key, !key, key in (a,b), key notin (a,b), joined with commas.
+
+type Requirement = { key: string; op: "eq" | "neq" | "in" | "notin" | "exists" | "absent"; values: string[] };
+
+// Splits on commas that are not inside parentheses.
+function splitTopLevel(text: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let current = "";
+  for (const ch of text) {
+    if (ch === "(") depth++;
+    if (ch === ")") depth--;
+    if (ch === "," && depth === 0) {
+      parts.push(current);
+      current = "";
+    } else current += ch;
   }
+  parts.push(current);
+  return parts.map((p) => p.trim()).filter(Boolean);
+}
+
+export function parseSelector(selector: string): Requirement[] | null {
+  const out: Requirement[] = [];
+  for (const part of splitTopLevel(selector)) {
+    let m: RegExpExecArray | null;
+    if ((m = /^([^\s!=()]+)\s+(in|notin)\s*\(([^)]*)\)$/.exec(part))) {
+      out.push({ key: m[1], op: m[2] as "in" | "notin", values: m[3].split(",").map((v) => v.trim()).filter(Boolean) });
+    } else if ((m = /^([^\s!=()]+)\s*(==|=|!=)\s*([^\s!=()]*)$/.exec(part))) {
+      out.push({ key: m[1], op: m[2] === "!=" ? "neq" : "eq", values: [m[3]] });
+    } else if ((m = /^!\s*([^\s!=()]+)$/.exec(part))) {
+      out.push({ key: m[1], op: "absent", values: [] });
+    } else if ((m = /^([^\s!=()]+)$/.exec(part))) {
+      out.push({ key: m[1], op: "exists", values: [] });
+    } else return null;
+  }
+  return out.length > 0 ? out : null;
+}
+
+export function matchesSelector(labels: Record<string, string> | undefined, requirements: Requirement[]): boolean {
+  const l = labels ?? {};
+  return requirements.every((r) => {
+    const has = Object.prototype.hasOwnProperty.call(l, r.key);
+    switch (r.op) {
+      case "eq": return has && l[r.key] === r.values[0];
+      case "neq": return !has || l[r.key] !== r.values[0];
+      case "in": return has && r.values.includes(l[r.key]);
+      case "notin": return !has || !r.values.includes(l[r.key]);
+      case "exists": return has;
+      case "absent": return !has;
+    }
+  });
+}
+
+// ── Reading `kubectl get pods -o json` ──────────────────────────────────────────
+
+export interface PodJson {
+  metadata?: { name?: string; labels?: Record<string, string>; creationTimestamp?: string; deletionTimestamp?: string };
+  spec?: { containers?: unknown[] };
+  status?: {
+    phase?: string;
+    reason?: string;
+    initContainerStatuses?: ContainerStatusJson[];
+    containerStatuses?: ContainerStatusJson[];
+  };
+}
+interface ContainerStatusJson {
+  ready?: boolean;
+  restartCount?: number;
+  state?: { running?: object; waiting?: { reason?: string }; terminated?: { reason?: string; exitCode?: number; signal?: number } };
+}
+
+// "118m", "2d3h", "45s": the same shapes kubectl prints, which formatUptime/ageToSeconds read.
+export function formatAge(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d}d${h}h`;
+  if (h > 0) return `${h}h${m}m`;
+  if (m > 0) return `${m}m${s % 60}s`;
+  return `${s}s`;
+}
+
+// The STATUS column the way kubectl works it out (pkg/printers): the pod phase, overridden by a failing
+// init container or container, and by Terminating when the pod is being deleted.
+function podStatus(p: PodJson): string {
+  let reason = p.status?.reason || p.status?.phase || "Unknown";
+  const init = p.status?.initContainerStatuses ?? [];
+  let initializing = false;
+  init.forEach((c, i) => {
+    if (initializing) return;
+    const t = c.state?.terminated;
+    if (t && t.exitCode === 0) return;
+    initializing = true;
+    if (t) reason = `Init:${t.reason || (t.signal ? `Signal:${t.signal}` : `ExitCode:${t.exitCode}`)}`;
+    else if (c.state?.waiting?.reason && c.state.waiting.reason !== "PodInitializing") reason = `Init:${c.state.waiting.reason}`;
+    else reason = `Init:${i}/${init.length}`;
+  });
+  if (!initializing) {
+    for (const c of [...(p.status?.containerStatuses ?? [])].reverse()) {
+      if (c.state?.waiting?.reason) reason = c.state.waiting.reason;
+      else if (c.state?.terminated?.reason) reason = c.state.terminated.reason;
+      else if (c.state?.terminated) reason = c.state.terminated.signal ? `Signal:${c.state.terminated.signal}` : `ExitCode:${c.state.terminated.exitCode}`;
+    }
+  }
+  if (p.metadata?.deletionTimestamp) reason = p.status?.reason === "NodeLost" ? "Unknown" : "Terminating";
+  return reason;
+}
+
+export function podInfoFromJson(p: PodJson, now: number = Date.now()): PodInfo {
+  const statuses = p.status?.containerStatuses ?? [];
+  const total = p.spec?.containers?.length ?? statuses.length;
+  const created = p.metadata?.creationTimestamp ? Date.parse(p.metadata.creationTimestamp) : NaN;
+  return {
+    name: p.metadata?.name ?? "",
+    ready: `${statuses.filter((c) => c.ready).length}/${total}`,
+    status: podStatus(p),
+    restarts: String(statuses.reduce((n, c) => n + (c.restartCount ?? 0), 0)),
+    age: Number.isNaN(created) ? "" : formatAge((now - created) / 1000),
+  };
+}
+
+// The result for one monitor, from the pods of its whole namespace: keep the pods its selector matches.
+// No match is "down" (the same wording kubectl uses for an empty answer).
+export function interpretPods(items: PodJson[], monitor: MonitorInput, now: number = Date.now()): { state: MonitorState; pods: PodInfo[]; message?: string } {
+  const requirements = parseSelector(monitor.label);
+  if (!requirements) return { state: "error", pods: [], message: "Label must be a label selector such as app=my-service." };
+  const pods = items.filter((p) => matchesSelector(p.metadata?.labels, requirements)).map((p) => podInfoFromJson(p, now));
+  if (pods.length === 0) return { state: "down", pods: [], message: `No resources found in ${monitor.namespace} namespace.` };
   return { state: pods.every(isHealthy) ? "up" : "degraded", pods };
 }
