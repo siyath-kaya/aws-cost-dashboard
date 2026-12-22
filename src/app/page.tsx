@@ -5,6 +5,7 @@ import { format } from "date-fns"
 import { Card, CardContent } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { RadialGauge } from "@/components/RadialGauge"
+import { HttpHealthCard } from "@/components/HttpHealthCard"
 import { PodStatusCard } from "@/components/PodStatusCard"
 import { MonthTrendChart, MonthTrendChartSkeleton } from "@/components/MonthTrendChart"
 import { useDashboard } from "@/components/DashboardProvider"
@@ -70,6 +71,7 @@ export default function DashboardPage() {
               </CardContent>
             </Card>
             <PodStatusCard className="flex-1" />
+            <HttpHealthCard />
           </div>
         </div>
       </div>

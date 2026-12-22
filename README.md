@@ -30,6 +30,22 @@ The label selectors (`app=x`, `app in (a,b)`, `!key`, comma-joined, ...) are app
 
 `kubectl` must be on the PATH of the machine running `npm run dev`, and its kubeconfig (`KUBECONFIG` or `~/.kube/config`) must have the contexts you use. For EKS this also needs the AWS CLI and credentials available to that process. Only a few read-only commands (`get pods`, `get deploy`, `config get-contexts`) are ever run, with arguments validated and passed without a shell; the API refuses cross-origin requests. Run the dashboard only on a machine you trust (not a shared or public host), since it uses your cluster credentials.
 
+## HTTP health checks
+
+On **Settings**, the **Monitors** card has a toggle between **Kubernetes pods** and **HTTP health check**. In HTTP mode, add web links one at a time (with an optional display name and the HTTP status you expect, 200 by default). The Dashboard's **HTTP health** section, below Pod status, then runs for each link:
+
+```bash
+curl -sI <weblink> | head -1
+```
+
+The first line of the response headers (for example `HTTP/1.1 200 OK`) is compared with the expected status:
+
+- **Up**: the status matches. **Degraded**: the server answered with a different status (`HTTP/1.1 503 Service Unavailable`, or a 301 because redirects are not followed). **Down**: no answer (connection refused, DNS failure, timeout, empty reply), with the reason shown. **Unavailable**: curl is not installed.
+- curl is started directly, without a shell, so the pipe to `head -1` is done in code (the first non-empty line). Two things are added to the plain command: `--max-time 10`, and `--proto =http,https` so only http(s) links are ever used. Links must start with `http://` or `https://` and may not contain credentials.
+- Like the pod card, links are checked one request at a time, each tile updates as its answer arrives, answers are cached on the server for 15 seconds (10 for a failure), and checks run every minute while the tab is visible. The refresh button skips the cache.
+
+`curl` must be on the PATH of the machine running the dashboard (it ships with Windows 10+, macOS and most Linux). The server makes these requests from your machine, so only add links you trust, and run the dashboard only on a machine you trust.
+
 ## MCP server (Claude integration)
 
 `scripts/mcp/` is a read-only [MCP](https://modelcontextprotocol.io) server that lets Claude (Claude Code or the Claude desktop app) query this dashboard's AWS cost data, look for savings, and write findings into the PDF report. The dashboard never calls Claude and needs no Anthropic API key: Claude connects to the dashboard, using your own Claude subscription.

@@ -5,14 +5,23 @@ import { Plus, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
+import { HttpMonitorSettings } from "@/components/HttpMonitorSettings"
 import { MAX_MONITORS, validateMonitorInput } from "@/lib/k8s"
 import { addPodMonitor, removePodMonitor, usePodMonitors } from "@/lib/podMonitors"
 
 const EMPTY = { name: "", context: "", namespace: "", label: "" }
 
-// One monitor is added at a time; together they are what the Dashboard's pod status card checks.
-// Changes here apply immediately (they are not part of the Save button above).
+type Kind = "pods" | "http"
+const KINDS: { kind: Kind; label: string }[] = [
+  { kind: "pods", label: "Kubernetes pods" },
+  { kind: "http", label: "HTTP health check" },
+]
+
+// One monitor is added at a time; together they are what the Dashboard's pod status card (or, with the toggle
+// on HTTP health check, its HTTP health section) checks. Changes here apply immediately (they are not part of
+// the Save button above).
 export function PodMonitorSettings() {
+  const [kind, setKind] = useState<Kind>("pods")
   const monitors = usePodMonitors()
   const [form, setForm] = useState(EMPTY)
   const [error, setError] = useState<string | null>(null)
@@ -56,13 +65,28 @@ export function PodMonitorSettings() {
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Kubernetes pod monitors</CardTitle>
-        <p className="text-sm text-muted-foreground">
-          The Dashboard runs <code className="font-mono">kubectl get pods -n &lt;namespace&gt; --context &lt;context&gt; -o json</code> once per namespace and
-          picks out the pods each resource below selects by its label, using the kubeconfig on this machine. No pods found means the resource is down.
-        </p>
+        <CardTitle>Monitors</CardTitle>
+        <div className="inline-flex w-fit rounded-lg border p-0.5" role="group" aria-label="Monitor type">
+          {KINDS.map((k) => (
+            <Button key={k.kind} size="sm" variant={kind === k.kind ? "default" : "ghost"} aria-pressed={kind === k.kind} onClick={() => setKind(k.kind)}>
+              {k.label}
+            </Button>
+          ))}
+        </div>
+        {kind === "pods" ? (
+          <p className="text-sm text-muted-foreground">
+            The Dashboard runs <code className="font-mono">kubectl get pods -n &lt;namespace&gt; --context &lt;context&gt; -o json</code> once per namespace and
+            picks out the pods each resource below selects by its label, using the kubeconfig on this machine. No pods found means the resource is down.
+          </p>
+        ) : (
+          <p className="text-sm text-muted-foreground">
+            The Dashboard runs <code className="font-mono">curl -sI &lt;weblink&gt; | head -1</code> for each link below and compares the HTTP status line
+            (e.g. <code className="font-mono">HTTP/1.1 200 OK</code>) with the status you expect. A different status is degraded; no answer is down.
+          </p>
+        )}
       </CardHeader>
       <CardContent className="space-y-6">
+        {kind === "http" ? <HttpMonitorSettings /> : (<>
         <form onSubmit={onAdd} className="grid gap-4 sm:grid-cols-2">
           <label className="space-y-1.5 text-sm font-medium">
             <span>Context name</span>
@@ -120,6 +144,7 @@ export function PodMonitorSettings() {
             </ul>
           )}
         </div>
+        </>)}
         <p className="text-xs text-muted-foreground">Monitors are stored in this browser and applied immediately.</p>
       </CardContent>
     </Card>

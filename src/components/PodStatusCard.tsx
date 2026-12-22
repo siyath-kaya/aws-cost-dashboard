@@ -12,14 +12,14 @@ import { cn } from "@/lib/utils"
 const REFRESH_MS = 60_000
 
 // The state is shown as a pinging dot; the text label is kept for screen readers and the hover title.
-const STATES: Record<MonitorState, { label: string; dot: string; border: string }> = {
+export const STATES: Record<MonitorState, { label: string; dot: string; border: string }> = {
   up: { label: "Up", dot: "bg-emerald-500", border: "border-success/40" },
   degraded: { label: "Degraded", dot: "bg-warning", border: "border-warning/40" },
   down: { label: "Down", dot: "bg-red-500", border: "border-red-600/40" },
   error: { label: "Unavailable", dot: "bg-warning", border: "border-warning/40" },
 }
 
-function StatusDot({ state }: { state: MonitorState }) {
+export function StatusDot({ state }: { state: MonitorState }) {
   const { label, dot } = STATES[state]
   return (
     <span className="relative flex h-3 w-3 shrink-0" role="img" aria-label={label} title={label}>
