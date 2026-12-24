@@ -5,6 +5,7 @@ import Link from "next/link"
 import { Globe, RefreshCw } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tip } from "@/components/Tip"
 import { STATES, StatusDot } from "@/components/PodStatusCard"
 import { HttpMonitor, HttpResult, hostOf } from "@/lib/httpHealth"
 import { useHttpMonitors } from "@/lib/httpMonitors"
@@ -20,8 +21,12 @@ function HttpTile({ monitor, result }: { monitor: HttpMonitor; result?: HttpResu
       <div className="flex items-center gap-3">
         <Globe className="h-7 w-7 shrink-0 text-muted-foreground" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[21px] font-medium leading-tight" title={monitor.name || hostOf(monitor.url)}>{monitor.name || hostOf(monitor.url)}</p>
-          <p className="truncate font-mono text-[11px] text-muted-foreground" title={monitor.url}>{monitor.url}</p>
+          <Tip content={monitor.name || hostOf(monitor.url)}>
+            <p className="truncate text-[21px] font-medium leading-tight">{monitor.name || hostOf(monitor.url)}</p>
+          </Tip>
+          <Tip content={monitor.url}>
+            <p className="truncate font-mono text-[11px] text-muted-foreground">{monitor.url}</p>
+          </Tip>
         </div>
         {result ? <StatusDot state={result.state} /> : <Skeleton className="h-3 w-3 rounded-full" />}
       </div>
@@ -30,7 +35,7 @@ function HttpTile({ monitor, result }: { monitor: HttpMonitor; result?: HttpResu
         <Skeleton className="h-5 w-full" />
       ) : (
         <div className="space-y-0.5 text-sm">
-          {/* the first line of the response, as `curl -sI <link> | head -1` prints it */}
+          {/* the final status line, as `curl -sIL <link>` prints it */}
           <p className={cn("font-mono text-xs", result.state === "up" ? "font-medium text-success" : result.state === "degraded" ? "font-medium text-warning" : "text-muted-foreground")}>
             {shown}
           </p>
@@ -44,7 +49,7 @@ function HttpTile({ monitor, result }: { monitor: HttpMonitor; result?: HttpResu
   )
 }
 
-// HTTP health checks for every link added on the Settings page: `curl -sI <link>`, first line compared with the
+// HTTP health checks for every link added on the Settings page: `curl -sIL <link>`, final status line compared with the
 // status the monitor expects. Checked as a queue (one request at a time, each tile updates as its answer arrives),
 // every minute while the tab is visible.
 export function HttpHealthCard({ className }: { className?: string }) {

@@ -16,18 +16,24 @@ beforeEach(() => {
 });
 
 describe("checkHttp", () => {
-  it("runs curl -sI on the link, without a shell, with a time limit and only http(s)", async () => {
+  it("runs curl -sIL on the link, without a shell, with time and redirect limits and only http(s)", async () => {
     reply(null, HEADERS);
     await checkHttp(monitor);
     const [cmd, args] = execFile.mock.calls[0];
     expect(cmd).toBe("curl");
-    expect(args).toEqual(["-sI", "--max-time", "10", "--proto", "=http,https", "--proto-redir", "=http,https", "--url", "https://example.com/health"]);
+    expect(args).toEqual(["-sIL", "--max-redirs", "10", "--max-time", "10", "--proto", "=http,https", "--proto-redir", "=http,https", "--url", "https://example.com/health"]);
   });
-  it("uses only the first line of the response (head -1) and reports up on the expected status", async () => {
+  it("reports up on the expected status", async () => {
     reply(null, HEADERS);
     const r = await checkHttp(monitor);
     expect(r).toMatchObject({ id: "h1", state: "up", statusLine: "HTTP/1.1 200 OK", code: 200 });
     expect(typeof r.ms).toBe("number");
+  });
+  it("follows redirects and judges the final response, not the 301/302 in the first line", async () => {
+    reply(null, "HTTP/1.1 301 Moved Permanently\r\nLocation: /b\r\n\r\nHTTP/2 302\r\nLocation: /c\r\n\r\nHTTP/2 200\r\n\r\n");
+    expect(await checkHttp(monitor)).toMatchObject({ state: "up", statusLine: "HTTP/2 200", code: 200 });
+    reply(null, "HTTP/1.1 302 Found\r\n\r\nHTTP/1.1 503 Service Unavailable\r\n\r\n");
+    expect(await checkHttp({ ...monitor, url: "https://example.com/r" })).toMatchObject({ state: "degraded", code: 503 });
   });
   it("is degraded on another status and honours a custom expected status", async () => {
     reply(null, "HTTP/1.1 503 Service Unavailable\r\n\r\n");

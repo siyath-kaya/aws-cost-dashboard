@@ -175,7 +175,7 @@ export function registerCostTools(server: McpServer) {
     {
       title: "Dashboard snapshot",
       description:
-        `The exact figures shown on the dashboard's Infra Costs page for one billing day: the billing table (Infra vs Bedrock: previous day, selected day, 7-day average, month forecast), the top ${TOP_SERVICES_COUNT} services with their daily history, and month-to-date vs 4-month average per service. Defaults to 2 days ago, like the UI.`,
+        `The exact figures shown on the dashboard's Infra Costs page for one billing day: the billing table (Infra vs Bedrock: previous day, selected day, cost so far this month, month forecast), the top ${TOP_SERVICES_COUNT} services with their daily history, and month-to-date vs 4-month average per service. Defaults to 2 days ago, like the UI.`,
       inputSchema: {
         date: dateField("Billing day, YYYY-MM-DD. Default: 2 days ago.").optional(),
         history_days: z.number().int().min(7).max(90).default(14).describe("Days of per-service history to include"),
@@ -199,7 +199,7 @@ export function registerCostTools(server: McpServer) {
             platform: b.platform,
             previous_day: r(b.previousDayCost),
             selected_day: r(b.billingDayCost),
-            avg_daily_7_days: r(b.avgDailyCost7Days),
+            month_to_date: r(b.monthToDateCost),
             month_forecast: r(b.currentMonthCost),
           })),
           top_services: services.map((s) => ({ service: s.service, cost_on_day: r(s.cost), daily_history: s.history.map((h) => r(h.cost)) })),

@@ -15,7 +15,7 @@ const columns = [
   { key: "platform", label: "Platform" },
   { key: "previousDayCost", label: "Prev Day" },
   { key: "billingDayCost", label: "Sel. Day" },
-  { key: "avgDailyCost7Days", label: "7d Avg" },
+  { key: "monthToDateCost", label: "Cost so far" },
   { key: "currentMonthCost", label: "Month" },
 ] as const
 
@@ -50,7 +50,7 @@ function getDeltaBadge(current: number, previous: number) {
 export function BillingTable({ data, isLoading, lastUpdated }: BillingTableProps) {
   const totalPreviousDay = data.reduce((sum, row) => sum + row.previousDayCost, 0)
   const totalSelectedDay = data.reduce((sum, row) => sum + row.billingDayCost, 0)
-  const totalAvgDaily = data.reduce((sum, row) => sum + row.avgDailyCost7Days, 0)
+  const totalMonthToDate = data.reduce((sum, row) => sum + row.monthToDateCost, 0)
   const totalCurrentMonth = data.reduce((sum, row) => sum + row.currentMonthCost, 0)
 
   if (isLoading) {
@@ -107,7 +107,7 @@ export function BillingTable({ data, isLoading, lastUpdated }: BillingTableProps
                 {formatCurrency(row.billingDayCost, row.currency)}
                 {getDeltaBadge(row.billingDayCost, row.previousDayCost)}
               </TableCell>
-              <TableCell>{formatCurrency(row.avgDailyCost7Days, row.currency)}</TableCell>
+              <TableCell>{formatCurrency(row.monthToDateCost, row.currency)}</TableCell>
               <TableCell>{formatCurrency(row.currentMonthCost, row.currency)}</TableCell>
             </TableRow>
           ))}
@@ -120,7 +120,7 @@ export function BillingTable({ data, isLoading, lastUpdated }: BillingTableProps
               {formatCurrency(totalSelectedDay)}
               {getDeltaBadge(totalSelectedDay, totalPreviousDay)}
             </TableCell>
-            <TableCell>{formatCurrency(totalAvgDaily)}</TableCell>
+            <TableCell>{formatCurrency(totalMonthToDate)}</TableCell>
             <TableCell>{formatCurrency(totalCurrentMonth)}</TableCell>
           </TableRow>
         </TableFooter>

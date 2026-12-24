@@ -107,15 +107,15 @@ export async function createReportPdf(input: ReportInput): Promise<void> {
   autoTable(doc, {
     startY: y,
     margin: { left: PAGE_MARGIN, right: PAGE_MARGIN },
-    head: [["Platform", "Prev day", "Selected day", "7d avg", "Month (forecast)"]],
+    head: [["Platform", "Prev day", "Selected day", "Cost so far", "Month (forecast)"]],
     body: input.billing.map((r) => [
       r.platform,
       usd.format(r.previousDayCost),
       usd.format(r.billingDayCost),
-      usd.format(r.avgDailyCost7Days),
+      usd.format(r.monthToDateCost),
       usd.format(r.currentMonthCost),
     ]),
-    foot: [footRow(["Total", usd.format(sum("previousDayCost")), usd.format(sum("billingDayCost")), usd.format(sum("avgDailyCost7Days")), usd.format(sum("currentMonthCost"))])],
+    foot: [footRow(["Total", usd.format(sum("previousDayCost")), usd.format(sum("billingDayCost")), usd.format(sum("monthToDateCost")), usd.format(sum("currentMonthCost"))])],
     styles: { fontSize: 9, cellPadding: 5 },
     headStyles: { fillColor: INK },
     footStyles: { fillColor: [241, 245, 249], textColor: INK },

@@ -2,7 +2,7 @@ export interface PlatformBilling {
   platform: 'AWS Infra' | 'AWS Bedrock';
   previousDayCost: number;
   billingDayCost: number;
-  avgDailyCost7Days: number;
+  monthToDateCost: number; // cost from the 1st of the month through the selected day
   currentMonthCost: number;
   currency: string;
 }

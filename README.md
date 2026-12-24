@@ -3,7 +3,7 @@
 A Next.js dashboard for monitoring daily AWS spend, with light and dark themes. It reads from AWS Cost Explorer, CloudWatch Logs and S3, and has four pages:
 
 - **Dashboard** (`/`, home): radial gauges for the day's infra and Bedrock cost, and a **Pod status** card showing whether the Kubernetes pods you chose are up (see below).
-- **Infra Costs** (`/infra`): for a chosen billing day, a summary table for infra (total AWS minus Bedrock) and Bedrock: previous day, selected day, 7-day average and projected month. Below it are:
+- **Infra Costs** (`/infra`): for a chosen billing day, a summary table for infra (total AWS minus Bedrock) and Bedrock: previous day, selected day, cost so far (the month to date, through the selected day) and projected month. Below it are:
   - two gauges comparing the day's cost to configurable limits;
   - cards for the 15 highest-cost services, each with a daily trend line (45 days by default, adjustable in Settings) (click a card to enlarge it);
   - a bar chart of each service's month-to-date cost against its 4-month average.
@@ -35,13 +35,13 @@ The label selectors (`app=x`, `app in (a,b)`, `!key`, comma-joined, ...) are app
 On **Settings**, the **Monitors** card has a toggle between **Kubernetes pods** and **HTTP health check**. In HTTP mode, add web links one at a time (with an optional display name and the HTTP status you expect, 200 by default). The Dashboard's **HTTP health** section, below Pod status, then runs for each link:
 
 ```bash
-curl -sI <weblink> | head -1
+curl -sIL <weblink>
 ```
 
-The first line of the response headers (for example `HTTP/1.1 200 OK`) is compared with the expected status:
+`-L` follows redirects, so the output has one header block per hop. The status line of the final response (for example `HTTP/1.1 200 OK`, after any 301/302) is compared with the expected status:
 
-- **Up**: the status matches. **Degraded**: the server answered with a different status (`HTTP/1.1 503 Service Unavailable`, or a 301 because redirects are not followed). **Down**: no answer (connection refused, DNS failure, timeout, empty reply), with the reason shown. **Unavailable**: curl is not installed.
-- curl is started directly, without a shell, so the pipe to `head -1` is done in code (the first non-empty line). Two things are added to the plain command: `--max-time 10`, and `--proto =http,https` so only http(s) links are ever used. Links must start with `http://` or `https://` and may not contain credentials.
+- **Up**: the status matches. **Degraded**: the server answered with a different status (`HTTP/1.1 503 Service Unavailable`). **Down**: no answer (connection refused, DNS failure, timeout, empty reply), with the reason shown. **Unavailable**: curl is not installed.
+- curl is started directly, without a shell, so the last `HTTP/` status line is picked in code. Added to the plain command: `--max-time 10`, `--max-redirs 10`, and `--proto =http,https` / `--proto-redir =http,https` so only http(s) links are ever used. Links must start with `http://` or `https://` and may not contain credentials.
 - Like the pod card, links are checked one request at a time, each tile updates as its answer arrives, answers are cached on the server for 15 seconds (10 for a failure), and checks run every minute while the tab is visible. The refresh button skips the cache.
 
 `curl` must be on the PATH of the machine running the dashboard (it ships with Windows 10+, macOS and most Linux). The server makes these requests from your machine, so only add links you trust, and run the dashboard only on a machine you trust.

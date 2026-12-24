@@ -5,6 +5,7 @@ import Link from "next/link"
 import { ChevronDown, RefreshCw, Server } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
+import { Tip } from "@/components/Tip"
 import { MonitorResult, MonitorState, PodInfo, PodMonitor, formatUptime } from "@/lib/k8s"
 import { usePodMonitors } from "@/lib/podMonitors"
 import { cn } from "@/lib/utils"
@@ -22,10 +23,12 @@ export const STATES: Record<MonitorState, { label: string; dot: string; border: 
 export function StatusDot({ state }: { state: MonitorState }) {
   const { label, dot } = STATES[state]
   return (
-    <span className="relative flex h-3 w-3 shrink-0" role="img" aria-label={label} title={label}>
-      <span className={cn("absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 motion-reduce:animate-none", dot)} />
-      <span className={cn("relative inline-flex h-3 w-3 rounded-full", dot)} />
-    </span>
+    <Tip content={label}>
+      <span className="relative flex h-3 w-3 shrink-0" role="img" aria-label={label}>
+        <span className={cn("absolute inline-flex h-full w-full animate-ping rounded-full opacity-75 motion-reduce:animate-none", dot)} />
+        <span className={cn("relative inline-flex h-3 w-3 rounded-full", dot)} />
+      </span>
+    </Tip>
   )
 }
 
@@ -68,10 +71,14 @@ function MonitorTile({ monitor, result }: { monitor: PodMonitor; result?: Monito
       <div className="flex items-center gap-3">
         <Server className="h-7 w-7 shrink-0 text-muted-foreground" aria-hidden="true" />
         <div className="min-w-0 flex-1">
-          <p className="truncate text-[21px] font-medium leading-tight" title={monitor.name || monitor.label}>{monitor.name || monitor.label}</p>
-          <p className="truncate font-mono text-[11px] text-muted-foreground" title={`${monitor.context} · ${monitor.namespace} · ${monitor.label}`}>
-            {monitor.namespace} · {monitor.label}
-          </p>
+          <Tip content={monitor.name || monitor.label}>
+            <p className="truncate text-[21px] font-medium leading-tight">{monitor.name || monitor.label}</p>
+          </Tip>
+          <Tip content={`${monitor.context} · ${monitor.namespace} · ${monitor.label}`}>
+            <p className="truncate font-mono text-[11px] text-muted-foreground">
+              {monitor.namespace} · {monitor.label}
+            </p>
+          </Tip>
         </div>
         {result ? <StatusDot state={result.state} /> : <Skeleton className="h-3 w-3 rounded-full" />}
       </div>
@@ -100,7 +107,9 @@ function MonitorTile({ monitor, result }: { monitor: PodMonitor; result?: Monito
             <ul className="min-h-0 space-y-1 overflow-hidden px-3" aria-hidden={!open}>
               {result.pods.map((p, idx) => (
                 <li key={p.name} className={cn("flex items-baseline justify-between gap-3 border-t pt-1 text-xs", idx === result.pods.length - 1 && "pb-3")}>
-                  <span className="min-w-0 truncate font-mono text-muted-foreground" title={p.name}>{p.name}</span>
+                  <Tip content={p.name}>
+                    <span className="min-w-0 truncate font-mono text-muted-foreground">{p.name}</span>
+                  </Tip>
                   <span className="shrink-0 tabular-nums">
                     <span className={p.status === "Running" ? "font-medium text-success" : "font-medium text-warning"}>{p.status}</span>
                     <span className="text-muted-foreground"> · up {formatUptime(p.age)}</span>

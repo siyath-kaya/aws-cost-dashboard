@@ -186,7 +186,6 @@ export async function fetchAWSBilling(selectedDate: string): Promise<PlatformBil
   const selectedDateStr = formatDate(selected);
   const previousDayStr = formatDate(addDays(selected, -1));
   const nextDayStr = formatDate(addDays(selected, 1));
-  const sevenDaysAgoStr = formatDate(addDays(selected, -7));
   const monthStartStr = formatDate(
     new Date(Date.UTC(selected.getUTCFullYear(), selected.getUTCMonth(), 1))
   );
@@ -214,23 +213,23 @@ export async function fetchAWSBilling(selectedDate: string): Promise<PlatformBil
   const [
     totalPrevDay,
     totalSelectedDay,
-    total7Days,
+    totalMonthToDate,
     totalCurrentMonthActuals,
     totalForecast,
     bedrockPrevDay,
     bedrockSelectedDay,
-    bedrock7Days,
+    bedrockMonthToDate,
     bedrockCurrentMonthActuals,
     bedrockForecast,
   ] = await Promise.all([
     getCostAndUsage(previousDayStr, selectedDateStr),
     getCostAndUsage(selectedDateStr, nextDayStr),
-    getCostAndUsage(sevenDaysAgoStr, selectedDateStr),
+    getCostAndUsage(monthStartStr, nextDayStr),
     getCostAndUsage(monthStartStr, monthActualsEndStr),
     getMonthForecast(forecastStartStr, nextMonthStartStr),
     getCostAndUsage(previousDayStr, selectedDateStr, bedrockFilter),
     getCostAndUsage(selectedDateStr, nextDayStr, bedrockFilter),
-    getCostAndUsage(sevenDaysAgoStr, selectedDateStr, bedrockFilter),
+    getCostAndUsage(monthStartStr, nextDayStr, bedrockFilter),
     getCostAndUsage(monthStartStr, monthActualsEndStr, bedrockFilter),
     getMonthForecast(forecastStartStr, nextMonthStartStr, bedrockFilter),
   ]);
@@ -242,18 +241,15 @@ export async function fetchAWSBilling(selectedDate: string): Promise<PlatformBil
 
   const infraPrevDay = totalPrevDay - bedrockPrevDay;
   const infraSelectedDay = totalSelectedDay - bedrockSelectedDay;
-  const infra7Days = total7Days - bedrock7Days;
+  const infraMonthToDate = totalMonthToDate - bedrockMonthToDate;
   const infraMonth = totalMonth - bedrockMonth;
-
-  const infraAvgDaily = infra7Days / 7;
-  const bedrockAvgDaily = bedrock7Days / 7;
 
   return [
     {
       platform: "AWS Infra",
       previousDayCost: infraPrevDay,
       billingDayCost: infraSelectedDay,
-      avgDailyCost7Days: infraAvgDaily,
+      monthToDateCost: infraMonthToDate,
       currentMonthCost: infraMonth,
       currency: "USD",
     },
@@ -261,7 +257,7 @@ export async function fetchAWSBilling(selectedDate: string): Promise<PlatformBil
       platform: "AWS Bedrock",
       previousDayCost: bedrockPrevDay,
       billingDayCost: bedrockSelectedDay,
-      avgDailyCost7Days: bedrockAvgDaily,
+      monthToDateCost: bedrockMonthToDate,
       currentMonthCost: bedrockMonth,
       currency: "USD",
     },

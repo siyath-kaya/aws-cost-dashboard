@@ -3,13 +3,13 @@ import { HttpMonitor, HttpResult, MAX_HTTP_MONITORS, interpretStatusLine, valida
 
 // Node-only. HTTP health checks with the local `curl`, the equivalent of:
 //
-//   curl -sI <weblink> | head -1
+//   curl -sIL <weblink>
 //
-// The first line of the response headers (e.g. "HTTP/1.1 200 OK") is compared with the status the monitor
-// expects. curl runs without a shell and takes the link as a separate argument, so nothing is interpolated into
-// a command line; `head -1` is done here by taking the first line. Added to the plain command: a time limit
-// (--max-time), and --proto so only http and https are ever used. Redirects are not followed, so a 301 is
-// reported as a 301.
+// -L follows redirects, so the output holds one header block per hop. The status line of the final block
+// (e.g. "HTTP/1.1 200 OK", after any 301/302) is compared with the status the monitor expects. curl runs
+// without a shell and takes the link as a separate argument, so nothing is interpolated into a command line.
+// Added to the plain command: a time limit (--max-time), a redirect limit (--max-redirs), and --proto /
+// --proto-redir so only http and https are ever used.
 
 const TIMEOUT_S = 10;
 const TTL_MS = 15_000; // how long an answer for a link is reused (shared by monitors and tabs)
@@ -26,7 +26,7 @@ function runCurl(url: string): Promise<CurlOutput> {
   return new Promise((resolve) => {
     execFile(
       "curl",
-      ["-sI", "--max-time", String(TIMEOUT_S), "--proto", "=http,https", "--proto-redir", "=http,https", "--url", url],
+      ["-sIL", "--max-redirs", "10", "--max-time", String(TIMEOUT_S), "--proto", "=http,https", "--proto-redir", "=http,https", "--url", url],
       { timeout: (TIMEOUT_S + 5) * 1000, maxBuffer: 1024 * 1024, windowsHide: true },
       (err, stdout) => {
         const e = err as (NodeJS.ErrnoException & { killed?: boolean }) | null;
@@ -60,10 +60,16 @@ interface CacheEntry {
 const g = globalThis as unknown as { __httpCache?: Map<string, CacheEntry> };
 const httpCache = (g.__httpCache ??= new Map<string, CacheEntry>());
 
-async function fetchFirstLine(url: string): Promise<RawAnswer> {
+// With -L the output has a header block per redirect hop; the last status line is the final response.
+export function finalStatusLine(stdout: string): string | undefined {
+  const lines = stdout.split(/\r?\n/).map((l) => l.trim()).filter((l) => /^HTTP\//i.test(l));
+  return lines[lines.length - 1];
+}
+
+async function fetchFinalLine(url: string): Promise<RawAnswer> {
   const out = await runCurl(url);
   if (out.code === "ENOENT") return { kind: "missing" };
-  const line = out.stdout.split(/\r?\n/).find((l) => l.trim() !== "")?.trim(); // head -1
+  const line = finalStatusLine(out.stdout);
   if (out.code !== 0 && !line) return { kind: "none", message: explainExit(out.code), ms: out.ms };
   if (!line) return { kind: "none", message: "The server sent an empty reply.", ms: out.ms };
   return { kind: "line", line, ms: out.ms };
@@ -73,7 +79,7 @@ function getAnswer(url: string, fresh: boolean): Promise<RawAnswer> {
   const entry = httpCache.get(url);
   if (entry?.pending) return entry.pending;
   if (!fresh && entry?.answer && Date.now() - entry.at < (entry.answer.kind === "line" ? TTL_MS : ERROR_TTL_MS)) return Promise.resolve(entry.answer);
-  const pending = fetchFirstLine(url).then((answer) => {
+  const pending = fetchFinalLine(url).then((answer) => {
     httpCache.set(url, { at: Date.now(), answer });
     return answer;
   });

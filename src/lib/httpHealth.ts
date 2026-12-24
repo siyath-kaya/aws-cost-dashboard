@@ -61,7 +61,7 @@ export function parseStatusLine(line: string): { version: string; code: number; 
   return m ? { version: m[1], code: Number(m[2]), reason: (m[3] ?? "").trim() } : null;
 }
 
-// The state for the first line of a response (what `head -1` leaves of `curl -sI`).
+// The state for the final status line of a response (the last `HTTP/` line of `curl -sIL`).
 export function interpretStatusLine(line: string, expectedStatus: number): Pick<HttpResult, "state" | "statusLine" | "code" | "message"> {
   const statusLine = line.trim();
   const parsed = parseStatusLine(statusLine);

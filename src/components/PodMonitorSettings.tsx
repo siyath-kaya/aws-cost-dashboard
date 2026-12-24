@@ -80,7 +80,7 @@ export function PodMonitorSettings() {
           </p>
         ) : (
           <p className="text-sm text-muted-foreground">
-            The Dashboard runs <code className="font-mono">curl -sI &lt;weblink&gt; | head -1</code> for each link below and compares the HTTP status line
+            The Dashboard runs <code className="font-mono">curl -sIL &lt;weblink&gt;</code> for each link below and compares the final HTTP status line (after redirects)
             (e.g. <code className="font-mono">HTTP/1.1 200 OK</code>) with the status you expect. A different status is degraded; no answer is down.
           </p>
         )}
